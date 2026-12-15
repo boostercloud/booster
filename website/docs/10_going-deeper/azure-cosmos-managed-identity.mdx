@@ -1,0 +1,76 @@
+---
+sidebar_position: 8
+---
+
+# Azure Cosmos DB managed identity
+
+The Azure provider supports both the existing Cosmos DB connection string and
+Microsoft Entra ID authentication. Connection strings remain the default, so
+existing applications do not change. To opt in to a Booster-managed identity:
+
+```typescript
+config.azureConfiguration.cosmos.authentication = {
+  type: 'managedIdentity',
+}
+```
+
+This creates a system-assigned identity on each Booster Function App that uses
+Cosmos. An existing user-assigned identity can be selected instead:
+
+```typescript
+config.azureConfiguration.cosmos.authentication = {
+  type: 'managedIdentity',
+  identity: {
+    type: 'userAssigned',
+    name: 'application-identity',
+    resourceGroupName: 'identity-resources',
+  },
+}
+```
+
+The user-assigned identity is looked up in the configured provider subscription.
+Its resource ID, client ID, and principal ID are distinct values; Booster obtains
+all three from Azure. Native Cosmos SQL **Built-in Data Contributor** is assigned
+at account scope. Other services (Event Hubs, Web PubSub, and Storage) continue
+to use their existing authentication.
+
+## Runtime and external infrastructure
+
+Local and externally managed deployments use `DefaultAzureCredential` by
+default. The endpoint-only settings are:
+
+```text
+COSMOSDB_ENDPOINT=https://account.documents.azure.com:443/
+COSMOSDB_CREDENTIAL_TYPE=defaultAzure
+```
+
+For a Booster-managed deployment, generated settings use
+`COSMOSDB_CREDENTIAL_TYPE=managedIdentity` and the `COSMOSDB_IDENTITY` host
+connection. A user-assigned deployment also sets
+`COSMOSDB_MANAGED_IDENTITY_CLIENT_ID`. An endpoint always selects identity; a
+connection string is never used as a fallback. External Function Apps must
+provide these settings, attach their own identity, grant the native Cosmos SQL
+role at account scope, and provision the `leases` container (and
+`leases-<readModel>` for retained legacy notifier registrations) with `/id`
+partitioning.
+
+Caller-supplied `functionsCode` and independently managed Function Apps are an
+integration boundary: Booster cannot rewrite their registrations or attach
+identities. The existing rocket extension contract is unchanged.
+
+## Leases and migration
+
+Identity-mode triggers do not create lease containers. Booster provisions the
+required containers with stable Terraform addresses. Existing key-mode
+applications may already own `leases`; declaring a resource does not adopt it.
+Import the existing container into the generated stable address before applying
+the identity migration, and preserve its checkpoints and partitioning. Do not
+delete or recreate it. Independent consumers sharing a lease container must
+continue using compatible isolation and names.
+
+Allow time for Cosmos RBAC propagation and restart workers if necessary; Terraform
+ordering does not make data-plane permissions immediately available. Keep the
+account key capability during migration for rollback, and remove only the
+Cosmos connection-string setting after identity processing has been verified.
+The connection-string test helpers remain key-only and cannot target an account
+where local authentication has been disabled.
