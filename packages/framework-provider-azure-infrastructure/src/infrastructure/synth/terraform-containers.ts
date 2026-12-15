@@ -12,6 +12,7 @@ import { AzurermProvider } from '@cdktn/provider-azurerm/lib/provider'
 
 import { MAX_CONTAINER_THROUGHPUT } from '../constants'
 import { ApplicationSynthStack } from '../types/application-synth-stack'
+import { cosmosLeaseContainerNames, resolveCosmosAuth } from '../helper/cosmos-auth-config'
 
 export class TerraformContainers {
   static build(
@@ -66,9 +67,57 @@ export class TerraformContainers {
         dispatchedEventsContainer,
         subscriptionsContainer,
         connectionsContainer,
-      ].concat(readModels)
+      ].concat(
+        readModels,
+        this.createLeaseContainers(
+          azureProvider,
+          terraformStack,
+          appPrefix,
+          config,
+          cosmosdbDatabase,
+          cosmosdbSqlDatabase
+        )
+      )
     }
-    return [cosmosdbSqlEventContainer].concat(readModels)
+    return [cosmosdbSqlEventContainer].concat(
+      readModels,
+      this.createLeaseContainers(
+        azureProvider,
+        terraformStack,
+        appPrefix,
+        config,
+        cosmosdbDatabase,
+        cosmosdbSqlDatabase
+      )
+    )
+  }
+
+  private static createLeaseContainers(
+    providerResource: AzurermProvider,
+    terraformStackResource: TerraformStack,
+    appPrefix: string,
+    config: BoosterConfig,
+    account: cosmosdbAccount.CosmosdbAccount,
+    database: cosmosdbSqlDatabase.CosmosdbSqlDatabase
+  ): Array<cosmosdbSqlContainer.CosmosdbSqlContainer> {
+    if (resolveCosmosAuth(config).mode !== 'managedIdentity') return []
+    return cosmosLeaseContainerNames(config).map(
+      (name) =>
+        new cosmosdbSqlContainer.CosmosdbSqlContainer(
+          terraformStackResource,
+          toTerraformName(appPrefix, `lease-${name}`),
+          {
+            name,
+            resourceGroupName: account.resourceGroupName,
+            accountName: account.name,
+            databaseName: database.name,
+            partitionKeyPaths: ['/id'],
+            partitionKeyVersion: 2,
+            autoscaleSettings: { maxThroughput: MAX_CONTAINER_THROUGHPUT },
+            provider: providerResource,
+          }
+        )
+    )
   }
 
   private static createEventContainer(

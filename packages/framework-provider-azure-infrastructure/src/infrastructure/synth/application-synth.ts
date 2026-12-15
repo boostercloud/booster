@@ -24,7 +24,12 @@ import { TerraformOutputs } from './terraform-outputs'
 import { TerraformWebPubsubHub } from './terraform-web-pubsub-hub'
 import { TerraformEventHubNamespace } from './terraform-event-hub-namespace'
 import { TerraformEventHub } from './terraform-event-hub'
-import { storageAccount, windowsFunctionApp } from '@cdktn/provider-azurerm'
+import {
+  storageAccount,
+  windowsFunctionApp,
+  dataAzurermUserAssignedIdentity,
+  cosmosdbSqlRoleAssignment,
+} from '@cdktn/provider-azurerm'
 import { TerraformNetworkSecurityGroup } from './gateway/terraform-network-security-group'
 import { TerraformVirtualNetwork } from './gateway/terraform-virtual-network'
 import { TerraformPublicIp } from './gateway/terraform-public-ip'
@@ -34,6 +39,7 @@ import { TerraformSubnetSecurity } from './gateway/terraform-subnet-security'
 import { BASIC_SERVICE_PLAN } from '../constants'
 import { TerraformFunctionAppSettings } from './terraform-function-app-settings'
 import { configuration } from '../helper/params'
+import { resolveCosmosAuth } from '../helper/cosmos-auth-config'
 
 export class ApplicationSynth {
   readonly config: BoosterConfig
@@ -91,6 +97,19 @@ export class ApplicationSynth {
     stack.publicIPData = TerraformPublicIpData.build(stack)
 
     stack.cosmosdbDatabase = TerraformCosmosdbDatabase.build(stack)
+    const cosmosAuth = resolveCosmosAuth(this.config)
+    stack.cosmosManagedIdentityEnabled = cosmosAuth.mode === 'managedIdentity'
+    if (cosmosAuth.identity?.type === 'userAssigned') {
+      stack.cosmosUserAssignedIdentity = new dataAzurermUserAssignedIdentity.DataAzurermUserAssignedIdentity(
+        stack.terraformStack,
+        'cosmosUserAssignedIdentity',
+        {
+          name: cosmosAuth.identity.name,
+          resourceGroupName: cosmosAuth.identity.resourceGroupName,
+          provider: stack.azureProvider,
+        }
+      )
+    }
     stack.cosmosdbSqlDatabase = TerraformCosmosdbSqlDatabase.build(stack, this.config)
     stack.containers = TerraformContainers.build(stack, this.config)
     this.buildEventHub(stack)
@@ -112,6 +131,7 @@ export class ApplicationSynth {
     }
     stack.storageAccount = TerraformStorageAccount.build(stack, 'sp')
     stack.functionApp = this.buildDefaultFunctionApp(stack, zipFile)
+    if (cosmosAuth.mode === 'managedIdentity') this.buildCosmosRoleAssignments(stack)
     this.buildWebPubSubHub(stack)
     TerraformOutputs.build(stack)
 
@@ -128,7 +148,29 @@ export class ApplicationSynth {
       stack.storageAccount!,
       'func',
       stack.functionAppName,
-      zipFile
+      zipFile,
+      undefined,
+      stack.cosmosManagedIdentityEnabled
+    )
+  }
+
+  private buildCosmosRoleAssignments(stack: ApplicationSynthStack): void {
+    if (!stack.cosmosdbDatabase || !stack.cosmosdbSqlDatabase) throw new Error('Undefined Cosmos resources')
+    const principals = stack.cosmosUserAssignedIdentity
+      ? [stack.cosmosUserAssignedIdentity.principalId]
+      : [stack.functionApp?.identity.principalId, stack.eventConsumerFunctionApp?.identity.principalId].filter(
+          (principal): principal is string => !!principal
+        )
+    stack.cosmosRoleAssignments = principals.map(
+      (principalId, index) =>
+        new cosmosdbSqlRoleAssignment.CosmosdbSqlRoleAssignment(stack.terraformStack, `cosmosRoleAssignment${index}`, {
+          accountName: stack.cosmosdbDatabase!.name,
+          resourceGroupName: stack.cosmosdbDatabase!.resourceGroupName,
+          principalId,
+          roleDefinitionId: `${stack.cosmosdbDatabase!.id}/sqlRoleDefinitions/00000000-0000-0000-0000-000000000002`,
+          scope: stack.cosmosdbDatabase!.id,
+          provider: stack.azureProvider,
+        })
     )
   }
 
@@ -146,7 +188,8 @@ export class ApplicationSynth {
         'fhub',
         stack.streamFunctionAppName,
         undefined,
-        this.buildDefaultAppSettings(stack, stack.eventConsumerStorageAccount, 'fhub')
+        this.buildDefaultAppSettings(stack, stack.eventConsumerStorageAccount, 'fhub'),
+        stack.cosmosManagedIdentityEnabled
       )
       if (!stack.containers) {
         stack.containers = []

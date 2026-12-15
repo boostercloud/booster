@@ -1,5 +1,6 @@
 import { BoosterConfig } from '@boostercloud/framework-types'
 import { EventHandlerBinding, EventHandlerFunctionDefinition } from '../types/functionDefinition'
+import { resolveCosmosAuth } from '../helper/cosmos-auth-config'
 
 /**
  * This function will listen to CosmosDB changes
@@ -8,15 +9,16 @@ export class EventHandlerFunction {
   public constructor(readonly config: BoosterConfig) {}
 
   public getFunctionDefinition(): EventHandlerFunctionDefinition {
+    const auth = resolveCosmosAuth(this.config)
     const eventHandlerBinding: EventHandlerBinding = {
       type: 'cosmosDBTrigger',
       name: 'rawEvent',
       direction: 'in',
       leaseContainerName: 'leases',
-      connection: 'COSMOSDB_CONNECTION_STRING',
+      connection: auth.connection,
       databaseName: this.config.resourceNames.applicationStack,
       containerName: this.config.resourceNames.eventsStore,
-      createLeaseContainerIfNotExists: 'true',
+      createLeaseContainerIfNotExists: auth.createLeaseContainerIfNotExists ? 'true' : 'false',
     }
     return {
       name: 'eventHandler',
