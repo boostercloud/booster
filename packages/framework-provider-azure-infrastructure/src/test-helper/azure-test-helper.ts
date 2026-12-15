@@ -1,8 +1,10 @@
 import { configuration } from '../infrastructure/helper/params'
-import { getCosmosConnectionStrings, getResourceGroup } from '../infrastructure/helper/az-cli-helper'
+import { getCosmosEndpoint as fetchCosmosEndpoint, getResourceGroup } from '../infrastructure/helper/az-cli-helper'
 import { ResourceGroup } from '../infrastructure/types/resource-group'
 import { AzureCounters } from './azure-counters'
 import { AzureQueries } from './azure-queries'
+import { CosmosClient } from '@azure/cosmos'
+import { DefaultAzureCredential } from '@azure/identity'
 
 interface ApplicationOutputs {
   graphqlURL: string
@@ -24,7 +26,11 @@ export class AzureTestHelper {
   public static async build(appName: string, environmentName: string): Promise<AzureTestHelper> {
     const resourceGroup = await this.checkResourceGroup(appName, environmentName)
     this.ensureAzureConfiguration()
-    const cosmosConnectionString = await this.getCosmosConnection(appName, environmentName)
+    const cosmosEndpoint = await fetchCosmosEndpoint(appName, environmentName)
+    const cosmosClient = new CosmosClient({
+      endpoint: cosmosEndpoint,
+      aadCredentials: new DefaultAzureCredential(),
+    })
 
     return new AzureTestHelper(
       {
@@ -32,8 +38,8 @@ export class AzureTestHelper {
         websocketURL: await this.websocketURL(resourceGroup, 'booster'),
         healthURL: await this.healthURL(resourceGroup),
       },
-      new AzureCounters(appName, cosmosConnectionString),
-      new AzureQueries(appName, cosmosConnectionString)
+      new AzureCounters(appName, cosmosClient),
+      new AzureQueries(appName, cosmosClient)
     )
   }
 
@@ -55,14 +61,6 @@ export class AzureTestHelper {
     }
   }
 
-  private static async getCosmosConnection(appName: string, environmentName: string): Promise<string> {
-    const connectionDetails = await getCosmosConnectionStrings(appName, environmentName)
-    const mainDbConnection = connectionDetails.connectionStrings[0]
-    if (!mainDbConnection) {
-      throw new Error('Unable to get cosmos connection details from current resource group')
-    }
-    return mainDbConnection.connectionString
-  }
   public static async graphqlURL(resourceGroup: ResourceGroup): Promise<string> {
     const environment = process.env.BOOSTER_ENV ?? 'DEFAULT'
     const region = this.getRegion()

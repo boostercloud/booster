@@ -55,3 +55,20 @@ export async function getCosmosConnectionStrings(
   }
   return JSON.parse(commandOutput)
 }
+
+export async function getCosmosEndpoint(appName: string, environmentName: string): Promise<string> {
+  const resourceGroupName = createResourceGroupName(appName, environmentName)
+  const commandOutput = await runCommand(
+    '.',
+    `${azCommand} cosmosdb show --resource-group ${resourceGroupName} --name ${resourceGroupName}cdba --query documentEndpoint --output tsv`,
+    true
+  )
+  if (commandOutput.includes('could not be found')) {
+    return Promise.reject(`Resource ${resourceGroupName} does not exist`)
+  }
+  const endpoint = commandOutput.trim()
+  if (!endpoint) {
+    return Promise.reject(`Unable to get Cosmos endpoint from resource ${resourceGroupName}`)
+  }
+  return endpoint
+}

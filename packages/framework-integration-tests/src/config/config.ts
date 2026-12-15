@@ -136,6 +136,9 @@ Booster.configure('azure', (config: BoosterConfig): void => {
   config.appName = 'my-store-' + appNameSuffix
   config.providerPackage = '@boostercloud/framework-provider-azure'
   config.assets = ['assets', 'assetFile.txt', 'host.json']
+  config.azureConfiguration.cosmos.authentication = {
+    type: 'managedIdentity',
+  }
   config.tokenVerifiers = [
     new PublicKeyTokenVerifier(
       'booster',
