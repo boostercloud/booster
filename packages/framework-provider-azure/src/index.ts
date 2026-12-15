@@ -9,8 +9,8 @@ import {
   storeDispatchedEvent,
   storeSnapshot,
 } from './library/events-adapter'
-import { CosmosClient, CosmosClientOptions } from '@azure/cosmos'
 import { environmentVarNames } from './constants'
+import { createCosmosClient } from './helpers/cosmos-client'
 import {
   deleteReadModel,
   fetchReadModel,
@@ -35,6 +35,7 @@ import {
 import { rawRocketInputToEnvelope } from './library/rocket-adapter'
 import { produceEventsStream } from './library/events-stream-producer-adapter'
 import { EventHubProducerClient, RetryMode } from '@azure/event-hubs'
+import { CosmosClient } from '@azure/cosmos'
 import { dedupEventStream, rawEventsStreamToEnvelopes } from './library/events-stream-consumer-adapter'
 import {
   areDatabaseReadModelsUp,
@@ -51,31 +52,11 @@ import { deleteEvent, deleteSnapshot, findDeletableEvent, findDeletableSnapshot 
 import { storeEvents } from './library/events-store-adapter'
 
 let cosmosClient: CosmosClient
-if (typeof process.env[environmentVarNames.cosmosDbConnectionString] === 'undefined') {
+const initializedCosmosClient = createCosmosClient()
+if (!initializedCosmosClient) {
   cosmosClient = {} as any
 } else {
-  const cosmosClientOptions: CosmosClientOptions = {
-    connectionString: process.env[environmentVarNames.cosmosDbConnectionString] as string,
-    // Overrides default retry options if any of the environment variables are set
-    ...((process.env[environmentVarNames.cosmosDbMaxRetries] ||
-      process.env[environmentVarNames.cosmosDbRetryInterval] ||
-      process.env[environmentVarNames.cosmosDbMaxWaitTime]) && {
-      connectionPolicy: {
-        retryOptions: {
-          ...(process.env[environmentVarNames.cosmosDbMaxRetries] && {
-            maxRetryAttemptCount: Number(process.env[environmentVarNames.cosmosDbMaxRetries]),
-          }),
-          ...(process.env[environmentVarNames.cosmosDbRetryInterval] && {
-            fixedRetryIntervalInMilliseconds: Number(process.env[environmentVarNames.cosmosDbRetryInterval]),
-          }),
-          ...(process.env[environmentVarNames.cosmosDbMaxWaitTime] && {
-            maxWaitTimeInSeconds: Number(process.env[environmentVarNames.cosmosDbMaxWaitTime]),
-          }),
-        },
-      },
-    }),
-  }
-  cosmosClient = new CosmosClient(cosmosClientOptions)
+  cosmosClient = initializedCosmosClient
 }
 
 let producer: EventHubProducerClient
@@ -201,4 +182,5 @@ export const Provider = (rockets?: RocketDescriptor[]): ProviderLibrary => ({
 })
 
 export * from './constants'
+export * from './helpers/cosmos-client'
 export * from './types/azure-func-types'

@@ -18,3 +18,4 @@ export * from './sensor/health-indicator-configuration'
 export * from './internal-info'
 
 export * from './stream-types'
+export * from './provider/azure-configuration'
