@@ -60,6 +60,10 @@ you set them yourself.
 The runtime and the triggers read separate settings, so you need both groups. If the trigger settings are missing,
 the Cosmos DB triggers don't start.
 
+With a user-assigned identity, also set `AZURE_CLIENT_ID` to the identity's client ID. Booster doesn't need it, but
+other Azure SDK clients in the same function app do. For example, rockets that use `DefaultAzureCredential` to reach
+Azure Storage can't find a user-assigned identity without it.
+
 When `COSMOSDB_ENDPOINT` is set, Booster always uses identity authentication, even if `COSMOSDB_CONNECTION_STRING`
 is also set. This lets you keep the connection string during a migration and remove it once identity works.
 
@@ -79,7 +83,12 @@ containers. Then, in your infrastructure:
    (`00000000-0000-0000-0000-000000000002`) on the Cosmos account. This is a Cosmos data-plane role assignment
    (`az cosmosdb sql role assignment create`), not an Azure IAM role assignment.
 3. Create a container named `leases` in the application database, with partition key `/id`.
-4. Add the settings from the table above to each function app.
+4. Add the settings from the table above to each function app:
+   - **Function apps with Cosmos DB triggers** (the main app, and the event consumer app if you use event
+     streaming) need both the runtime and the trigger settings.
+   - **Rocket function apps** need only the runtime settings, because they store events through Booster but have no
+     Cosmos DB triggers. Rocket infrastructure packages still configure `COSMOSDB_CONNECTION_STRING` from the
+     account key. Replace it with the runtime settings, or the rocket keeps depending on the key.
 
 ## Migrating an existing application
 
