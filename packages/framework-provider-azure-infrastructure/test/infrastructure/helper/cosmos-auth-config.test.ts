@@ -21,7 +21,7 @@ describe('Cosmos authentication configuration', () => {
       connection: 'COSMOSDB_IDENTITY',
       createLeaseContainerIfNotExists: false,
     })
-    expect(cosmosLeaseContainerNames(config)).to.deep.equal(['leases', 'leases-Test'])
+    expect(cosmosLeaseContainerNames(config)).to.deep.equal(['leases'])
   })
 
   it('rejects endpoint overrides in connection-string mode', () => {
