@@ -1,10 +1,9 @@
 import { configuration } from '../infrastructure/helper/params'
-import { getCosmosEndpoint as fetchCosmosEndpoint, getResourceGroup } from '../infrastructure/helper/az-cli-helper'
+import { getCosmosConnectionStrings, getResourceGroup } from '../infrastructure/helper/az-cli-helper'
 import { ResourceGroup } from '../infrastructure/types/resource-group'
 import { AzureCounters } from './azure-counters'
 import { AzureQueries } from './azure-queries'
 import { CosmosClient } from '@azure/cosmos'
-import { DefaultAzureCredential } from '@azure/identity'
 
 interface ApplicationOutputs {
   graphqlURL: string
@@ -26,11 +25,9 @@ export class AzureTestHelper {
   public static async build(appName: string, environmentName: string): Promise<AzureTestHelper> {
     const resourceGroup = await this.checkResourceGroup(appName, environmentName)
     this.ensureAzureConfiguration()
-    const cosmosEndpoint = await fetchCosmosEndpoint(appName, environmentName)
-    const cosmosClient = new CosmosClient({
-      endpoint: cosmosEndpoint,
-      aadCredentials: new DefaultAzureCredential(),
-    })
+    // The test helpers read Cosmos with the account key, so they work against apps deployed in either
+    // authentication mode as long as local (key) authentication stays enabled on the account.
+    const cosmosClient = new CosmosClient(await this.getCosmosConnection(appName, environmentName))
 
     return new AzureTestHelper(
       {
@@ -59,6 +56,15 @@ export class AzureTestHelper {
     } else {
       console.log('Azure Region set to ' + configuration.region)
     }
+  }
+
+  private static async getCosmosConnection(appName: string, environmentName: string): Promise<string> {
+    const connectionDetails = await getCosmosConnectionStrings(appName, environmentName)
+    const mainDbConnection = connectionDetails.connectionStrings[0]
+    if (!mainDbConnection) {
+      throw new Error('Unable to get cosmos connection details from current resource group')
+    }
+    return mainDbConnection.connectionString
   }
 
   public static async graphqlURL(resourceGroup: ResourceGroup): Promise<string> {
