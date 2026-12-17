@@ -70,6 +70,39 @@ is also set. This lets you keep the connection string during a migration and rem
 `defaultAzure` uses [`DefaultAzureCredential`](https://learn.microsoft.com/en-us/javascript/api/@azure/identity/defaultazurecredential),
 which also picks up your Azure CLI login. That's handy for running against a real account from your machine.
 
+## Local development with Azure CLI
+
+Use your own developer identity to connect to a development Cosmos account. A hosted managed identity is not available on
+your laptop. An administrator must first grant your signed-in principal Cosmos DB Built-in Data Contributor on the
+development application's database, including its `leases` container. Azure subscription Contributor alone does not grant
+Cosmos data access.
+
+Sign in to the account's tenant, then configure the **runtime process** before it imports Booster:
+
+```shell
+az login --tenant <tenant-id>
+export COSMOSDB_ENDPOINT="https://<development-account>.documents.azure.com:443/"
+export COSMOSDB_CREDENTIAL_TYPE=defaultAzure
+unset COSMOSDB_CONNECTION_STRING COSMOSDB_MANAGED_IDENTITY_CLIENT_ID
+```
+
+Run your application with its normal local tooling and the Azure provider. Keep the Azure build configuration's
+`cosmos.authentication.type` set to `managedIdentity` when generating identity-enabled deployment artifacts. The runtime
+credential selector is deliberately `defaultAzure` locally and `managedIdentity` in the hosted app; the build flag does not
+give your laptop a managed identity. Do not copy the hosted UAMI client ID into your local Cosmos selector. If global
+`AZURE_CLIENT_ID` is set for another service, it can influence the default credential chain; check its intended purpose
+rather than changing it process-wide from application code.
+
+These are process environment variables, not `config.env` entries: managed-infrastructure synthesis reserves the Cosmos
+identity settings and generates their hosted values itself. Developer sign-in also does not configure a separately
+running Azure Functions host. Any local host must use its supported developer identity-based connection configuration;
+do not copy the hosted-only `COSMOSDB_IDENTITY__credential=managedidentity` onto a laptop without managed identity.
+
+Verify a command, its resulting event/read-model projection, and a query against the development account. For `403`,
+check database-scoped data permissions, network access, and RBAC propagation. For credential failures, check the CLI
+tenant/sign-in. Never add an account key to bypass a failed identity test. This developer-sign-in path does not require
+the Cosmos emulator.
+
 ## Managing your own infrastructure
 
 If you deploy the output of `boost synth` with your own infrastructure tooling, set
