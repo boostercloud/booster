@@ -40,9 +40,6 @@ function endpoint(value: string): string {
 
 export function createCosmosClient(environment: CosmosEnvironment = process.env): CosmosClient | undefined {
   const endpointSetting = environment[environmentVarNames.cosmosDbEndpoint]
-  const connectionString = environment[environmentVarNames.cosmosDbConnectionString]
-  if (typeof endpointSetting === 'undefined' && typeof connectionString === 'undefined') return undefined
-
   const connectionPolicy = retryOptions(environment)
   if (typeof endpointSetting !== 'undefined') {
     const accountEndpoint = endpoint(endpointSetting.trim())
@@ -65,6 +62,8 @@ export function createCosmosClient(environment: CosmosEnvironment = process.env)
     })
   }
 
+  const connectionString = environment[environmentVarNames.cosmosDbConnectionString]
+  if (typeof connectionString === 'undefined') return undefined
   return new CosmosClient({
     connectionString,
     ...(connectionPolicy && { connectionPolicy }),

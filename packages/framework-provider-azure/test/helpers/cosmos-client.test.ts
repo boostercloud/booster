@@ -2,6 +2,24 @@ import { expect } from 'chai'
 import { createCosmosClient } from '../../src/helpers/cosmos-client'
 
 describe('createCosmosClient', () => {
+  it('never reads the connection string when an endpoint is configured', () => {
+    for (const endpoint of ['https://example.documents.azure.com:443/', 'invalid']) {
+      const environment = {
+        COSMOSDB_ENDPOINT: endpoint,
+        get COSMOSDB_CONNECTION_STRING(): string {
+          throw new Error('Connection string must not be read')
+        },
+      }
+      if (endpoint === 'invalid') {
+        expect(() => createCosmosClient(environment)).to.throw('COSMOSDB_ENDPOINT')
+      } else {
+        const client = createCosmosClient(environment)
+        expect(client).not.to.equal(undefined)
+        client?.dispose()
+      }
+    }
+  })
+
   it('does not initialize when Cosmos is unconfigured', () => {
     expect(createCosmosClient({})).to.equal(undefined)
   })
