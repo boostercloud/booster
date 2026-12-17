@@ -4,6 +4,7 @@ import { RocketLoader } from '@boostercloud/framework-common-helpers'
 import { InfrastructureRocket } from './infrastructure/rockets/infrastructure-rocket'
 
 export * from './test-helper/azure-test-helper'
+export * from './test-helper/cosmos-keyless-acceptance'
 export * from './infrastructure/types/application-synth-stack'
 export * from './infrastructure/rockets/rocket-utils'
 export * from './infrastructure/templates/index'
