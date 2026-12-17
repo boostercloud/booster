@@ -130,7 +130,11 @@ describe('Cosmos identity synthesis', () => {
     expect(principals.some((principal) => String(principal).includes('azurerm_windows_function_app.testfhub.'))).to.equal(true)
     for (const assignment of synthesizedAssignments) {
       expect(assignment.role_definition_id).to.contain(`/sqlRoleDefinitions/${COSMOS_DATA_CONTRIBUTOR_ROLE_ID}`)
+      expect(assignment.scope).to.equal(
+        '${azurerm_cosmosdb_account.account.id}/dbs/${azurerm_cosmosdb_sql_database.database.name}'
+      )
     }
+    expect(resources).not.to.have.property('azurerm_role_assignment')
   })
 
   it('grants the role once to a user-assigned identity and attaches it to the function app', () => {
@@ -151,6 +155,15 @@ describe('Cosmos identity synthesis', () => {
       expect(String(functionApp.identity.identity_ids[0])).to.contain('data.azurerm_user_assigned_identity.identity.id')
     }
     expect(String(assignment.principal_id)).to.contain('data.azurerm_user_assigned_identity.identity.principal_id')
+    expect(assignment.scope).to.equal(
+      '${azurerm_cosmosdb_account.account.id}/dbs/${azurerm_cosmosdb_sql_database.database.name}'
+    )
+  })
+
+  it('requires an application database rather than falling back to account-wide access', () => {
+    const stack = buildStack(false)
+    stack.cosmosdbSqlDatabase = undefined
+    expect(() => TerraformCosmosRoleAssignments.build(stack)).to.throw('Undefined cosmosdbSqlDatabase')
   })
 
   describe('function app settings', () => {

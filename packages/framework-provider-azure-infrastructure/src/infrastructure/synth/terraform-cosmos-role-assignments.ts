@@ -12,6 +12,8 @@ export class TerraformCosmosRoleAssignments {
   static build(stack: ApplicationSynthStack): Array<cosmosdbSqlRoleAssignment.CosmosdbSqlRoleAssignment> {
     const account = stack.cosmosdbDatabase
     if (!account) throw new Error('Undefined cosmosdbDatabase resource')
+    const database = stack.cosmosdbSqlDatabase
+    if (!database) throw new Error('Undefined cosmosdbSqlDatabase resource')
     const principals = stack.cosmosUserAssignedIdentity
       ? [stack.cosmosUserAssignedIdentity.principalId]
       : [stack.functionApp, stack.eventConsumerFunctionApp]
@@ -24,7 +26,7 @@ export class TerraformCosmosRoleAssignments {
           resourceGroupName: account.resourceGroupName,
           principalId,
           roleDefinitionId: `${account.id}/sqlRoleDefinitions/${COSMOS_DATA_CONTRIBUTOR_ROLE_ID}`,
-          scope: account.id,
+          scope: `${account.id}/dbs/${database.name}`,
           provider: stack.azureProvider,
         })
     )
