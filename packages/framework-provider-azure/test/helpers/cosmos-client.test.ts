@@ -1,7 +1,40 @@
 import { expect } from 'chai'
+import * as sinon from 'sinon'
 import { createCosmosClient } from '../../src/helpers/cosmos-client'
 
 describe('createCosmosClient', () => {
+  it('warns once for legacy key mode, preserves retries, and never includes the connection string', () => {
+    const warning = sinon.stub(process, 'emitWarning')
+    const connectionString = 'AccountEndpoint=https://example.documents.azure.com:443/;AccountKey=c3ludGhldGlj;'
+    try {
+      expect(createCosmosClient({})).to.equal(undefined)
+      const identity = createCosmosClient({ COSMOSDB_ENDPOINT: 'https://example.documents.azure.com:443/' })
+      identity?.dispose()
+      expect(warning.called).to.equal(false)
+      for (let index = 0; index < 2; index++) {
+        const client = createCosmosClient({
+          COSMOSDB_CONNECTION_STRING: connectionString,
+          COSMOSDB_MAX_RETRIES: '4',
+          COSMOSDB_RETRY_INTERVAL: '10',
+          COSMOSDB_MAX_WAIT_TIME: '20',
+        }) as any
+        expect(client.clientContext.cosmosClientOptions.aadCredentials).to.equal(undefined)
+        expect(client.clientContext.connectionPolicy.retryOptions).to.include({
+          maxRetryAttemptCount: 4,
+          fixedRetryIntervalInMilliseconds: 10,
+          maxWaitTimeInSeconds: 20,
+        })
+        client.dispose()
+      }
+      expect(warning.calledOnce).to.equal(true)
+      expect(warning.firstCall.args[0]).to.contain('deprecated')
+      expect(JSON.stringify(warning.firstCall.args)).not.to.contain(connectionString)
+      expect(JSON.stringify(warning.firstCall.args)).not.to.contain('c3ludGhldGlj')
+    } finally {
+      warning.restore()
+    }
+  })
+
   it('never reads the connection string when an endpoint is configured', () => {
     for (const endpoint of ['https://example.documents.azure.com:443/', 'invalid']) {
       const environment = {

@@ -4,6 +4,8 @@ import { environmentVarNames } from '../constants'
 
 export type CosmosEnvironment = Record<string, string | undefined>
 
+let keyAuthenticationWarningEmitted = false
+
 function retryOptions(environment: CosmosEnvironment): CosmosClientOptions['connectionPolicy'] {
   const maxRetries = environment[environmentVarNames.cosmosDbMaxRetries]
   const retryInterval = environment[environmentVarNames.cosmosDbRetryInterval]
@@ -64,8 +66,17 @@ export function createCosmosClient(environment: CosmosEnvironment = process.env)
 
   const connectionString = environment[environmentVarNames.cosmosDbConnectionString]
   if (typeof connectionString === 'undefined') return undefined
-  return new CosmosClient({
+  const client = new CosmosClient({
     connectionString,
     ...(connectionPolicy && { connectionPolicy }),
   })
+  if (!keyAuthenticationWarningEmitted) {
+    keyAuthenticationWarningEmitted = true
+    process.emitWarning(
+      'Cosmos DB access-key authentication is deprecated. Configure Cosmos managed identity and COSMOSDB_ENDPOINT. ' +
+        'Key authentication remains supported for migration and emulator use; no removal date is set.',
+      { type: 'DeprecationWarning', code: 'BOOSTER_COSMOS_KEY_AUTH' }
+    )
+  }
+  return client
 }
