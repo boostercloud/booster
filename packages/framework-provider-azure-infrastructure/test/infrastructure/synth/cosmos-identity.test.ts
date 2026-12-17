@@ -136,14 +136,20 @@ describe('Cosmos identity synthesis', () => {
   it('grants the role once to a user-assigned identity and attaches it to the function app', () => {
     const stack = buildStack(true)
     stack.functionApp = buildFunctionApp(stack, 'func', 'test-func')
+    stack.eventConsumerFunctionApp = buildFunctionApp(stack, 'fhub', 'test-stream')
 
     const assignments = TerraformCosmosRoleAssignments.build(stack)
     const resources = synth(stack).resource ?? {}
-    const [functionApp] = Object.values(resources.azurerm_windows_function_app ?? {})
+    const functionApps = Object.values(resources.azurerm_windows_function_app ?? {})
     const [assignment] = Object.values(resources.azurerm_cosmosdb_sql_role_assignment ?? {})
 
     expect(assignments).to.have.length(1)
-    expect(functionApp.identity.type).to.equal('UserAssigned')
+    expect(functionApps).to.have.length(2)
+    for (const functionApp of functionApps) {
+      expect(functionApp.identity.type).to.equal('UserAssigned')
+      expect(functionApp.identity.identity_ids).to.have.length(1)
+      expect(String(functionApp.identity.identity_ids[0])).to.contain('data.azurerm_user_assigned_identity.identity.id')
+    }
     expect(String(assignment.principal_id)).to.contain('data.azurerm_user_assigned_identity.identity.principal_id')
   })
 
