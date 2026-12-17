@@ -9,7 +9,8 @@ connect with a [managed identity](https://learn.microsoft.com/en-us/entra/identi
 (Microsoft Entra ID), so your application never needs the key. This is useful when your organization rotates or
 forbids database keys.
 
-Managed identity is opt-in. Applications that don't enable it keep working exactly as before.
+Managed identity is opt-in. Applications that don't enable it keep using keys. Key mode emits the process-once
+`BOOSTER_COSMOS_KEY_AUTH` deprecation warning; it remains available for migration and emulator use, with no removal date set.
 
 ## Enable it
 
@@ -120,8 +121,10 @@ containers. Then, in your infrastructure:
    (`az cosmosdb sql role assignment create`), not an Azure IAM role assignment.
 3. Create a container named `leases` in the application database, with partition key `/id`.
 4. Add the settings from the table above to each function app:
-   - **Function apps with Cosmos DB triggers** (the main app, and the event consumer app if you use event
-     streaming) need both the runtime and the trigger settings.
+   - **Function apps with Cosmos DB triggers** need both the runtime and the trigger settings. The main app
+     contains the event handler or Cosmos-to-Event-Hub producer, plus enabled subscription notifiers.
+   - **The dedicated Event Hub consumer** needs the Cosmos runtime settings for deduplication. Its Event Hub trigger
+     keeps its existing connection; it does not use a Cosmos trigger connection.
    - **Rocket function apps** need only the runtime settings, because they store events through Booster but have no
      Cosmos DB triggers. Rocket infrastructure packages still configure `COSMOSDB_CONNECTION_STRING` from the
      account key. Replace it with the runtime settings, or the rocket keeps depending on the key.
@@ -147,5 +150,66 @@ identity cannot access a different database. Do not retain an old account-wide c
 
 Keep key access enabled on the account until identity works end to end, so you can roll back. To stop relying on
 keys altogether, disable them on the account (`local_authentication_enabled = false` in Terraform). After that,
-anything still using a key stops working, including Booster's integration test helpers, which read Cosmos with the
-account key.
+anything still using a key stops working. The integration helpers default to key mode for backward compatibility;
+select their identity mode explicitly when testing a key-disabled account.
+
+## Authentication failures
+
+Booster's Cosmos-backed provider operations log a sanitized identity selector, account origin, and data-role guidance
+for authentication/authorization failures, then rethrow the original error. They never retry with an account key.
+An unavailable token usually indicates an unattached/wrong managed identity or a missing developer sign-in. For `401`
+or `403`, check identity selection, Cosmos **data-plane** permissions on the application database, network restrictions,
+and RBAC propagation. A `403` alone does not prove a missing role.
+
+The Azure Functions host authenticates Cosmos triggers independently. Inspect host listener/startup logs as well as
+Booster request logs: verify `COSMOSDB_IDENTITY__accountEndpoint`, `__credential`, and the UAMI `__clientId`, then verify
+the role and existing `leases` container. Do not log tokens, connection strings, secret values, or raw credential chains
+when collecting diagnostics.
+
+## Integration acceptance and release evidence
+
+The framework integration project's observer can use developer/runner Entra credentials independently of the hosted
+application identity. In `packages/framework-integration-tests`, set:
+
+```shell
+export BOOSTER_APP_SUFFIX="<existing-test-app-suffix>"
+export REGION="<deployment-region>"
+export BOOSTER_AZURE_COSMOS_AUTH=managedIdentity
+```
+
+Sign the runner into the correct Azure tenant/subscription. Grant it the Cosmos data-plane permissions needed to inspect
+the integration database. `BOOSTER_AZURE_COSMOS_ENDPOINT` can supply the account endpoint explicitly instead of endpoint
+discovery. `BOOSTER_AZURE_COSMOS_OBSERVER_CLIENT_ID` optionally selects the runner's UAMI; it is not the hosted application's
+client ID. The observer uses `DefaultAzureCredential` and never retrieves account keys in identity mode.
+
+`npm run integration/azure-managed-identity-existing` runs end-to-end and functionality cases against that existing
+deployment. It does not deploy or delete infrastructure, but **does write/delete application test data**: use an approved,
+disposable integration environment, not production. The broader `integration/azure` command also deploys and nukes resources
+and is not a substitute for this existing-deployment entrypoint.
+
+For key-disabled acceptance, also set `BOOSTER_AZURE_COSMOS_ENDPOINT` and run
+`npm run integration/azure-cosmos-keyless-existing`. Before running those same suites, it reads ARM metadata and requires
+`disableLocalAuth === true` and an endpoint matching the supplied account. A missing/false flag, malformed metadata, or
+endpoint mismatch fails the gate; it never disables keys for you. The runner needs account read permission for this
+read-only gate in addition to its Cosmos data-plane permissions. This gate establishes the account configuration, not
+the application behavior: only a successful subsequent operational run supplies that evidence.
+
+Before calling a migration complete, retain evidence for all of the following:
+
+1. Record the released framework version, published documentation URL, account/database, identity type, and intended
+   database-scoped role assignments. Use both configuration examples above to cover system-assigned and UAMI deployments.
+2. Verify local authentication is disabled on the tested account. Exercise commands, event-store writes/reads/queries,
+   read-model projections, lease updates, change-feed delivery, and enabled subscriptions/event streaming. Confirm that
+   unrelated databases are inaccessible to the application identity.
+3. Inventory every app/worker/rocket and review final app settings, Key Vault references, pipeline output, and logs for
+   Cosmos keys or connection strings. Remove temporary migration secrets, not just their runtime usage.
+4. Compare the same representative command/event/projection/query workload in key and identity deployments under matched
+   RU allocation, data volume, concurrency, region, and warm/cold-start conditions. Record latency percentiles, throughput,
+   failures, and the agreed acceptance threshold. Passing unit tests is not a performance result.
+5. Publish the release and documentation through the normal release process. Re-scan the migrated environment with the
+   security product that raised the finding and attach the resolved finding, configuration evidence, and operational
+   results to the tracking ticket. Source changes alone do not close a deployed security finding.
+
+Account-wide key disabling is a separate rollout action after every consumer has migrated. Keep a documented rollback
+window before that action; reverting to key mode requires compatible runtime settings and trigger artifacts, not just
+removing the SDK endpoint.
