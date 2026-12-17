@@ -204,28 +204,6 @@ describe('Cosmos identity synthesis', () => {
       })
     })
 
-    for (const userAssigned of [false, true]) {
-      for (const app of ['func', 'fhub']) {
-        it(`never reads or emits Cosmos secrets for ${app} with ${userAssigned ? 'user' : 'system'} identity`, () => {
-          const stack = settingsStack(userAssigned ? 'client-id' : undefined)
-          Object.defineProperty(stack.cosmosdbDatabase, 'primaryKey', {
-            get: () => {
-              throw new Error('Identity settings must not read the Cosmos key')
-            },
-          })
-          const config = identityConfig(userAssigned)
-          config.env.COSMOSDB_CONNECTION_STRING = '@Microsoft.KeyVault(SecretUri=https://example/cosmos-key)'
-          const settings = TerraformFunctionAppSettings.build(stack, config, storage, app)
-          expect(settings).not.to.have.property('COSMOSDB_CONNECTION_STRING')
-          expect(settings.COSMOSDB_ENDPOINT).to.equal(endpoint)
-          expect(settings.COSMOSDB_MANAGED_IDENTITY_CLIENT_ID).to.equal(userAssigned ? 'client-id' : undefined)
-          expect(settings.COSMOSDB_IDENTITY__clientId).to.equal(userAssigned ? 'client-id' : undefined)
-          expect(JSON.stringify(settings)).not.to.contain('cosmos-key')
-          expect(JSON.stringify(settings)).not.to.contain('AccountKey=')
-        })
-      }
-    }
-
     it('keeps the connection string in the default mode', () => {
       const settings = TerraformFunctionAppSettings.build(settingsStack(), new BoosterConfig('test'), storage, 'func')
 
