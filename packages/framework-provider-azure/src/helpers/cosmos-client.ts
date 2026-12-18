@@ -6,6 +6,11 @@ export type CosmosEnvironment = Record<string, string | undefined>
 
 let keyAuthenticationWarningEmitted = false
 
+/** @internal Lets tests observe the once-per-process key-authentication deprecation warning again. */
+export function resetKeyAuthenticationWarning(): void {
+  keyAuthenticationWarningEmitted = false
+}
+
 function retryOptions(environment: CosmosEnvironment): CosmosClientOptions['connectionPolicy'] {
   const maxRetries = environment[environmentVarNames.cosmosDbMaxRetries]
   const retryInterval = environment[environmentVarNames.cosmosDbRetryInterval]

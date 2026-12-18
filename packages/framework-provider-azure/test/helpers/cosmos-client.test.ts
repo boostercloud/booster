@@ -1,8 +1,10 @@
 import { expect } from 'chai'
 import * as sinon from 'sinon'
-import { createCosmosClient } from '../../src/helpers/cosmos-client'
+import { createCosmosClient, resetKeyAuthenticationWarning } from '../../src/helpers/cosmos-client'
 
 describe('createCosmosClient', () => {
+  beforeEach(() => resetKeyAuthenticationWarning())
+
   it('warns once for legacy key mode, preserves retries, and never includes the connection string', () => {
     const warning = sinon.stub(process, 'emitWarning')
     const connectionString = 'AccountEndpoint=https://example.documents.azure.com:443/;AccountKey=c3ludGhldGlj;'
