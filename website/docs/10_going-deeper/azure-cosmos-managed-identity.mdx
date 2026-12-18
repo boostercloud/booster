@@ -9,7 +9,8 @@ connect with a [managed identity](https://learn.microsoft.com/en-us/entra/identi
 (Microsoft Entra ID), so your application never needs the key. This is useful when your organization rotates or
 forbids database keys.
 
-Managed identity is opt-in. Applications that don't enable it keep working exactly as before.
+Managed identity is opt-in. Applications that don't enable it keep working as before, but key authentication is
+deprecated: see [Key authentication is deprecated](#key-authentication-is-deprecated).
 
 ## Enable it
 
@@ -114,5 +115,55 @@ identity cannot access a different database. Do not retain an old account-wide c
 
 Keep key access enabled on the account until identity works end to end, so you can roll back. To stop relying on
 keys altogether, disable them on the account (`local_authentication_enabled = false` in Terraform). After that,
-anything still using a key stops working, including Booster's integration test helpers, which read Cosmos with the
-account key.
+anything still using a key stops working, including Booster's integration test helpers in their default mode (see
+[Running the integration tests without keys](#running-the-integration-tests-without-keys)).
+
+## Key authentication is deprecated
+
+Connecting to Cosmos DB with the connection string (`COSMOSDB_CONNECTION_STRING`, or
+`authentication: { type: 'connectionString' }`) is deprecated. It still works, and no removal date is set: keep it
+while you migrate, or with the Cosmos DB emulator.
+
+When the Booster runtime connects with a key, it emits one Node.js warning per process, with the code
+`BOOSTER_COSMOS_KEY_AUTH`:
+
+```text
+DeprecationWarning: Cosmos DB access-key authentication is deprecated. Configure Cosmos managed identity and COSMOSDB_ENDPOINT. ...
+```
+
+The warning never includes the key. It shows up in the function app logs. Node's `--no-deprecation` flag hides it.
+If you run with `--throw-deprecation`, the function app fails on startup instead, so don't set that flag while you
+still use keys.
+
+## Running the integration tests without keys
+
+By default, Booster's Azure integration test helpers read Cosmos with the account key, so they need key access
+enabled on the account. To run them against an application that's already deployed with managed identity, use your
+own Microsoft Entra identity instead:
+
+1. Sign in with the Azure CLI (`az login`), or run the tests where a managed identity is available.
+2. Give that identity the **Cosmos DB Built-in Data Contributor** role on the application database. Booster grants
+   it only to the function apps, not to whoever runs the tests:
+
+   ```bash
+   az cosmosdb sql role assignment create \
+     --resource-group <resource-group> --account-name <account> \
+     --role-definition-id 00000000-0000-0000-0000-000000000002 \
+     --principal-id <your-object-id> \
+     --scope "/dbs/<application-database-name>"
+   ```
+
+3. From `packages/framework-integration-tests`, run:
+
+   ```bash
+   BOOSTER_APP_SUFFIX=<suffix> REGION=<region> npm run integration/azure-managed-identity-existing
+   ```
+
+The helpers find the Cosmos endpoint with the Azure CLI. These optional variables change their behavior:
+
+| Variable                                  | Effect                                                                   |
+| ----------------------------------------- | ------------------------------------------------------------------------ |
+| `BOOSTER_AZURE_COSMOS_ENDPOINT`           | Use this account endpoint instead of looking it up                       |
+| `BOOSTER_AZURE_COSMOS_OBSERVER_CLIENT_ID` | Client ID of the user-assigned managed identity that runs the tests      |
+
+Remove the role assignment when you're done.

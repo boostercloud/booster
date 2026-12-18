@@ -1,7 +1,13 @@
 export const DEFAULT_CHUNK_SIZE = 100
 
 export type CosmosAuthentication =
-  | { type: 'connectionString' }
+  | {
+      /**
+       * @deprecated Access-key (connection string) authentication for Cosmos DB is deprecated. Use
+       * `{ type: 'managedIdentity' }`. It remains supported for migration and emulator use; no removal date is set.
+       */
+      type: 'connectionString'
+    }
   | {
       type: 'managedIdentity'
       identity?:
