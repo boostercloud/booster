@@ -142,7 +142,7 @@ Once you have created the Azure account, you need to install the Azure CLI on yo
 To configure Azure as a provider you need to meet certain prerequisites:
 
 - Install [jq](https://stedolan.github.io/jq/download/) in your system.
-- Install [the terraform CLI](https://developer.hashicorp.com/terraform/tutorials/azure-get-started/install-cli).
+- Install [the terraform CLI](https://developer.hashicorp.com/terraform/tutorials/azure-get-started/install-cli), version 1.7 or later.
 - Check `@boostercloud/framework-provider-azure` is listed in your app `package.json` dependencies.
 - Check `@boostercloud/framework-provider-azure-infrastructure` is listed in your app `package.json` devDependencies.
 - Check both dependencies are installed, otherwise use `npm install` in the root of your project.
@@ -228,7 +228,7 @@ source <path-to-your-bash-file> && boost deploy -e production
 ```
 
 :::note
-Remember to have [the terraform CLI](https://developer.hashicorp.com/terraform/tutorials/azure-get-started/install-cli) installed in your system.
+Remember to have [the terraform CLI](https://developer.hashicorp.com/terraform/tutorials/azure-get-started/install-cli) 1.7 or later installed in your system.
 :::
 
 Now just let the magic happen, Booster will create everything for you and give you back your app ready to use URL. 🚀

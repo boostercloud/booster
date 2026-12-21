@@ -118,6 +118,15 @@ keys altogether, disable them on the account (`local_authentication_enabled = fa
 anything still using a key stops working, including Booster's integration test helpers in their default mode (see
 [Running the integration tests without keys](#running-the-integration-tests-without-keys)).
 
+### Rolling back to connection strings
+
+To roll back, remove `authentication` or set it to `{ type: 'connectionString' }` and deploy again. With
+`boost deploy`, Terraform stops managing the `leases` container but doesn't delete it, so the triggers pick up from
+their checkpoints. The plan reports it as "will no longer be managed by Terraform, but will not be destroyed".
+
+If you switch to managed identity again later, Terraform no longer knows about the `leases` container: import it
+again, as when migrating an existing application.
+
 ## Key authentication is deprecated
 
 Connecting to Cosmos DB with the connection string (`COSMOSDB_CONNECTION_STRING`, or

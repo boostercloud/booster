@@ -1,7 +1,7 @@
 {
   "changes": [
     {
-      "comment": "Add opt-in Microsoft Entra ID (managed identity) authentication for Cosmos DB in the Azure provider, configured with config.azureConfiguration.cosmos.authentication. Connection strings remain the default",
+      "comment": "Add opt-in Microsoft Entra ID (managed identity) authentication for Cosmos DB in the Azure provider, configured with config.azureConfiguration.cosmos.authentication. Connection strings remain the default. Azure deployments now require Terraform 1.7 or later",
       "type": "minor",
       "packageName": "@boostercloud/framework-core"
     }

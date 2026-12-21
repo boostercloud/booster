@@ -5,6 +5,7 @@ import { ApplicationSynthStack } from './types/application-synth-stack'
 import { InfrastructureRocket } from './rockets/infrastructure-rocket'
 import { environmentVarNames } from '@boostercloud/framework-provider-azure'
 import { BoosterConfig } from '@boostercloud/framework-types'
+import { requireMinimumTerraformVersion } from './helper/terraform-version'
 
 export class AzureStack extends TerraformStack {
   readonly applicationStack: ApplicationSynthStack
@@ -14,6 +15,7 @@ export class AzureStack extends TerraformStack {
   constructor(scope: Construct, name: string, config: BoosterConfig, zipFile?: string) {
     super(scope, name)
     this.config = config
+    requireMinimumTerraformVersion(this)
     const applicationSynth = new ApplicationSynth(this)
     this.applicationStack = applicationSynth.synth(zipFile)
     this.defaultApplicationSettings = applicationSynth.buildDefaultAppSettings(

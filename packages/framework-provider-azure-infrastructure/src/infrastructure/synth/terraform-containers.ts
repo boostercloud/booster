@@ -12,7 +12,11 @@ import { AzurermProvider } from '@cdktn/provider-azurerm/lib/provider'
 
 import { MAX_CONTAINER_THROUGHPUT } from '../constants'
 import { ApplicationSynthStack } from '../types/application-synth-stack'
-import { cosmosLeaseContainerNames, resolveCosmosAuth } from '../helper/cosmos-auth-config'
+import {
+  COSMOS_LEASE_CONTAINER_NAMES,
+  cosmosLeaseContainerNames,
+  resolveCosmosAuth,
+} from '../helper/cosmos-auth-config'
 
 export class TerraformContainers {
   static build(
@@ -100,12 +104,15 @@ export class TerraformContainers {
     account: cosmosdbAccount.CosmosdbAccount,
     database: cosmosdbSqlDatabase.CosmosdbSqlDatabase
   ): Array<cosmosdbSqlContainer.CosmosdbSqlContainer> {
-    if (resolveCosmosAuth(config).mode !== 'managedIdentity') return []
+    if (resolveCosmosAuth(config).mode !== 'managedIdentity') {
+      this.releaseLeaseContainers(terraformStackResource, appPrefix)
+      return []
+    }
     return cosmosLeaseContainerNames(config).map(
       (name) =>
         new cosmosdbSqlContainer.CosmosdbSqlContainer(
           terraformStackResource,
-          toTerraformName(appPrefix, `lease-${name}`),
+          this.leaseContainerId(appPrefix, name),
           {
             name,
             resourceGroupName: account.resourceGroupName,
@@ -118,6 +125,25 @@ export class TerraformContainers {
             provider: providerResource,
           }
         )
+    )
+  }
+
+  private static leaseContainerId(appPrefix: string, name: string): string {
+    return toTerraformName(appPrefix, `lease-${name}`)
+  }
+
+  /**
+   * In key mode the triggers manage the lease containers themselves. If an earlier identity-mode deploy put them in
+   * the Terraform state, stop managing them without destroying them, so the change feed checkpoints survive a
+   * switch back to connection strings. Terraform ignores this for addresses that are not in the state.
+   */
+  private static releaseLeaseContainers(terraformStackResource: TerraformStack, appPrefix: string): void {
+    terraformStackResource.addOverride(
+      'removed',
+      COSMOS_LEASE_CONTAINER_NAMES.map((name) => ({
+        from: `${cosmosdbSqlContainer.CosmosdbSqlContainer.tfResourceType}.${this.leaseContainerId(appPrefix, name)}`,
+        lifecycle: { destroy: false },
+      }))
     )
   }
 

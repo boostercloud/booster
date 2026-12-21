@@ -17,7 +17,7 @@ import {
 } from '../../../src/infrastructure/synth/terraform-cosmos-role-assignments'
 import { ApplicationSynthStack } from '../../../src/infrastructure/types/application-synth-stack'
 
-type Synthesized = { resource?: Record<string, Record<string, any>> }
+type Synthesized = { resource?: Record<string, Record<string, any>>; removed?: Array<Record<string, any>> }
 
 function buildStack(withUserAssignedIdentity: boolean): ApplicationSynthStack {
   const app = new App()
@@ -112,6 +112,28 @@ describe('Cosmos identity synthesis', () => {
     expect(leases[0].partition_key_paths).to.deep.equal(['/id'])
     expect(leases[0].autoscale_settings).to.be.undefined
     expect(leases[0].throughput).to.be.undefined
+  })
+
+  it('releases the leases container without destroying it when switching back to connection strings', () => {
+    const identityStack = buildStack(false)
+    TerraformContainers.build(identityStack, identityConfig(false))
+    const identitySynth = synth(identityStack)
+    const leasesAddress = Object.entries(identitySynth.resource?.azurerm_cosmosdb_sql_container ?? {})
+      .filter(([, container]) => container.name === 'leases')
+      .map(([id]) => `azurerm_cosmosdb_sql_container.${id}`)
+
+    const keyConfig = identityConfig(false)
+    keyConfig.azureConfiguration.cosmos.authentication = { type: 'connectionString' }
+    const keyStack = buildStack(false)
+    TerraformContainers.build(keyStack, keyConfig)
+    const keySynth = synth(keyStack)
+
+    expect(identitySynth.removed).to.be.undefined
+    expect(Object.values(keySynth.resource?.azurerm_cosmosdb_sql_container ?? {}).map((c) => c.name)).not.to.include(
+      'leases'
+    )
+    expect(leasesAddress).to.have.length(1)
+    expect(keySynth.removed).to.deep.equal([{ from: leasesAddress[0], lifecycle: { destroy: false } }])
   })
 
   it('grants the data contributor role to each system-assigned function app identity', () => {
