@@ -105,4 +105,26 @@ describe('Cosmos authentication diagnostics', () => {
       log.restore()
     }
   })
+
+  it('keeps the original error when the endpoint cannot be parsed', async () => {
+    const log = stub(console, 'error')
+    const failure = { code: 403 }
+    try {
+      let thrown: unknown
+      try {
+        await bindCosmos(stub().rejects(failure), client, {
+          COSMOSDB_ENDPOINT: 'not a url',
+          COSMOSDB_MANAGED_IDENTITY_CLIENT_ID: '  ',
+        })()
+      } catch (error) {
+        thrown = error
+      }
+      expect(thrown).to.equal(failure)
+      const output = JSON.stringify(log.firstCall.args)
+      expect(output).to.contain('<invalid COSMOSDB_ENDPOINT>')
+      expect(output).to.contain('developer/default chain')
+    } finally {
+      log.restore()
+    }
+  })
 })

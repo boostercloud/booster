@@ -32,11 +32,11 @@ export function bindCosmos<Args extends unknown[], Result>(
       const endpoint = environment.COSMOSDB_ENDPOINT
       if (endpoint && isCosmosAuthenticationError(error)) {
         const identity =
-          environment.COSMOSDB_MANAGED_IDENTITY_CLIENT_ID ??
+          environment.COSMOSDB_MANAGED_IDENTITY_CLIENT_ID?.trim() ||
           (environment.COSMOSDB_CREDENTIAL_TYPE === 'managedIdentity' ? 'system-assigned' : 'developer/default chain')
         console.error(
           '[Booster]|Cosmos authentication failed:',
-          JSON.stringify({ identity, account: new URL(endpoint).origin }),
+          JSON.stringify({ identity, account: accountOrigin(endpoint) }),
           'Check identity attachment/token availability and Cosmos DB data-plane Data Contributor on the application ' +
             'database (including leases and metadata reads). Allow for RBAC propagation; a 403 can also indicate ' +
             'network restrictions. No account-key fallback was attempted.'
@@ -44,5 +44,14 @@ export function bindCosmos<Args extends unknown[], Result>(
       }
       throw error
     }
+  }
+}
+
+// A malformed endpoint must not replace the original Cosmos error with a URL parsing error.
+function accountOrigin(endpoint: string): string {
+  try {
+    return new URL(endpoint).origin
+  } catch {
+    return '<invalid COSMOSDB_ENDPOINT>'
   }
 }

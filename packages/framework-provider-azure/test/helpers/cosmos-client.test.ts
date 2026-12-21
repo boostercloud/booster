@@ -89,22 +89,25 @@ describe('createCosmosClient', () => {
     expect(options.connectionString).to.equal(undefined)
     expect(options.aadCredentials.constructor.name).to.equal('DefaultAzureCredential')
     expect(client.clientContext.connectionPolicy.retryOptions.maxRetryAttemptCount).to.equal(4)
+    client.dispose()
   })
 
   it('constructs an explicit ManagedIdentityCredential without changing the environment', () => {
     const before = process.env.AZURE_CLIENT_ID
     process.env.AZURE_CLIENT_ID = 'unrelated-client-id'
+    let client: any
     try {
-      const client = createCosmosClient({
+      client = createCosmosClient({
         COSMOSDB_ENDPOINT: 'https://example.documents.azure.com:443/',
         COSMOSDB_CREDENTIAL_TYPE: 'managedIdentity',
         COSMOSDB_MANAGED_IDENTITY_CLIENT_ID: 'cosmos-client-id',
-      }) as any
+      })
       const credential = client.clientContext.cosmosClientOptions.aadCredentials
       expect(credential.constructor.name).to.equal('ManagedIdentityCredential')
       expect(credential.clientId).to.equal('cosmos-client-id')
       expect(process.env.AZURE_CLIENT_ID).to.equal('unrelated-client-id')
     } finally {
+      client?.dispose()
       if (before === undefined) delete process.env.AZURE_CLIENT_ID
       else process.env.AZURE_CLIENT_ID = before
     }

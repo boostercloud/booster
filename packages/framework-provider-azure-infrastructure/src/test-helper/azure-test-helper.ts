@@ -56,7 +56,7 @@ export class AzureTestHelper {
             endpoint: await getCosmosEndpoint(resourceGroup.name, options.cosmosEndpoint),
             // This is the test runner's credential, not the deployed application's identity.
             aadCredentials: new DefaultAzureCredential(
-              options.observerClientId ? { managedIdentityClientId: options.observerClientId } : {}
+              options.observerClientId ? { managedIdentityClientId: options.observerClientId.trim() } : {}
             ),
           })
         : new CosmosClient(await this.getCosmosConnection(appName, environmentName))

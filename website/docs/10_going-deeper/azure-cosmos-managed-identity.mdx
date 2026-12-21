@@ -141,7 +141,8 @@ By default, Booster's Azure integration test helpers read Cosmos with the accoun
 enabled on the account. To run them against an application that's already deployed with managed identity, use your
 own Microsoft Entra identity instead:
 
-1. Sign in with the Azure CLI (`az login`), or run the tests where a managed identity is available.
+1. Sign in with the Azure CLI (`az login`). The helpers always use it to find the resource group. Cosmos is read with
+   your sign-in, or with a managed identity where one is available.
 2. Give that identity the **Cosmos DB Built-in Data Contributor** role on the application database. Booster grants
    it only to the function apps, not to whoever runs the tests:
 

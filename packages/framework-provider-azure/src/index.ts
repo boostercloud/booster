@@ -183,5 +183,5 @@ export const Provider = (rockets?: RocketDescriptor[]): ProviderLibrary => ({
 })
 
 export * from './constants'
-export * from './helpers/cosmos-client'
+export { createCosmosClient, CosmosEnvironment } from './helpers/cosmos-client'
 export * from './types/azure-func-types'
