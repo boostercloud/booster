@@ -113,7 +113,8 @@ export class TerraformContainers {
             databaseName: database.name,
             partitionKeyPaths: ['/id'],
             partitionKeyVersion: 2,
-            autoscaleSettings: { maxThroughput: MAX_CONTAINER_THROUGHPUT },
+            // No throughput of its own: it shares the database's, like the leases container the triggers create,
+            // so an existing one can be imported (Azure can't switch a container from shared to dedicated).
             provider: providerResource,
           }
         )

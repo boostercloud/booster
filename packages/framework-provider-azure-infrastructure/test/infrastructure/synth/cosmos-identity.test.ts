@@ -110,6 +110,8 @@ describe('Cosmos identity synthesis', () => {
     expect(leases).to.have.length(1)
     expect(leases[0].name).to.equal('leases')
     expect(leases[0].partition_key_paths).to.deep.equal(['/id'])
+    expect(leases[0].autoscale_settings).to.be.undefined
+    expect(leases[0].throughput).to.be.undefined
   })
 
   it('grants the data contributor role to each system-assigned function app identity', () => {
