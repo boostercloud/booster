@@ -1,6 +1,13 @@
 # Change Log - @boostercloud/framework-core
 
-This log was last generated on Thu, 29 Oct 2026 16:42:13 GMT and should not be manually modified.
+This log was last generated on Tue, 22 Dec 2026 21:47:38 GMT and should not be manually modified.
+
+## 4.2.0
+Tue, 22 Dec 2026 21:47:38 GMT
+
+### Minor changes
+
+- Add opt-in Microsoft Entra ID (managed identity) authentication for Cosmos DB in the Azure provider, configured with config.azureConfiguration.cosmos.authentication. Connection strings remain the default. Azure deployments now require Terraform 1.7 or later
 
 ## 4.1.0
 Thu, 29 Oct 2026 16:42:13 GMT
