@@ -6,6 +6,7 @@
  */
 import { BoosterConfig, ScheduleInterface } from '@boostercloud/framework-types'
 import { getLogger } from '@boostercloud/framework-common-helpers'
+import { resolveCosmosAuth } from './cosmos-auth-config'
 
 export class FunctionsCodeGenerator {
   constructor(readonly config: BoosterConfig) {}
@@ -117,13 +118,14 @@ app.http('sensor-health', {
     const databaseName = this.config.resourceNames.applicationStack
     const containerName = this.config.resourceNames.eventsStore
 
+    const auth = resolveCosmosAuth(this.config)
     return `
 // Cosmos DB event handler (processes events from the events store)
 app.cosmosDB('eventHandler', {
-  connection: 'COSMOSDB_CONNECTION_STRING',
+  connection: '${auth.connection}',
   databaseName: '${databaseName}',
   containerName: '${containerName}',
-  createLeaseContainerIfNotExists: true,
+  createLeaseContainerIfNotExists: ${auth.createLeaseContainerIfNotExists},
   leaseContainerName: 'leases',
   handler: async (documents, context) => {
     const input = { documents, context }
@@ -137,13 +139,14 @@ app.cosmosDB('eventHandler', {
     const databaseName = this.config.resourceNames.applicationStack
     const containerName = this.config.resourceNames.eventsStore
 
+    const auth = resolveCosmosAuth(this.config)
     return `
 // Cosmos DB event stream producer (sends events to Event Hub)
 app.cosmosDB('eventProducer', {
-  connection: 'COSMOSDB_CONNECTION_STRING',
+  connection: '${auth.connection}',
   databaseName: '${databaseName}',
   containerName: '${containerName}',
-  createLeaseContainerIfNotExists: true,
+  createLeaseContainerIfNotExists: ${auth.createLeaseContainerIfNotExists},
   leaseContainerName: 'leases',
   handler: async (documents, context) => {
     const input = { documents, context }
@@ -255,6 +258,7 @@ app.generic('messages', {
   private generateSubscriptionsNotifierFunctions(): string[] {
     const functions: string[] = []
     const databaseName = this.config.resourceNames.applicationStack
+    const auth = resolveCosmosAuth(this.config)
 
     // Generate a notifier function for each read model
     for (const readModelName of Object.keys(this.config.readModels)) {
@@ -264,10 +268,10 @@ app.generic('messages', {
       functions.push(`
 // Subscriptions notifier for ${readModelName}
 app.cosmosDB('${functionName}', {
-  connection: 'COSMOSDB_CONNECTION_STRING',
+  connection: '${auth.connection}',
   databaseName: '${databaseName}',
   containerName: '${containerName}',
-  createLeaseContainerIfNotExists: true,
+  createLeaseContainerIfNotExists: ${auth.createLeaseContainerIfNotExists},
   leaseContainerName: 'leases',
   handler: async (documents, context) => {
     const input = { documents, context, typeName: '${readModelName}' }

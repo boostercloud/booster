@@ -15,7 +15,12 @@ export async function getProviderTestHelper(): Promise<ProviderTestHelper> {
   const environmentName = checkAndGetCurrentEnv()
   const providerHelpers: Record<string, () => Promise<ProviderTestHelper>> = {
     AWS: () => AWSTestHelper.build(applicationName()),
-    AZURE: () => AzureTestHelper.build(applicationName(), environmentName),
+    AZURE: () =>
+      AzureTestHelper.build(applicationName(), environmentName, {
+        cosmosAuth: process.env.BOOSTER_AZURE_COSMOS_AUTH,
+        cosmosEndpoint: process.env.BOOSTER_AZURE_COSMOS_ENDPOINT,
+        observerClientId: process.env.BOOSTER_AZURE_COSMOS_OBSERVER_CLIENT_ID,
+      }),
     LOCAL: () => LocalTestHelper.build(applicationName()),
   }
   const supportedProviders = Object.keys(providerHelpers)

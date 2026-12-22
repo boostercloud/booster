@@ -3,9 +3,9 @@ import { CosmosClient } from '@azure/cosmos'
 export class AzureCounters {
   appName: string
   db: CosmosClient
-  constructor(appName: string, cosmosConnectionString: string) {
+  constructor(appName: string, db: CosmosClient) {
     this.appName = appName
-    this.db = new CosmosClient(cosmosConnectionString)
+    this.db = db
   }
   public async subscriptions(): Promise<number> {
     return this.countTableItems('subscriptions-store')
