@@ -1,6 +1,13 @@
 # Change Log - @boostercloud/framework-core
 
-This log was last generated on Tue, 22 Dec 2026 21:47:38 GMT and should not be manually modified.
+This log was last generated on Wed, 23 Dec 2026 16:30:59 GMT and should not be manually modified.
+
+## 4.2.1
+Wed, 23 Dec 2026 16:30:59 GMT
+
+### Patches
+
+- Fix Azure read model searches returning empty pages for cross-partition queries (e.g. contains, or) by fetching past empty Cosmos DB pages that still carry a continuation token
 
 ## 4.2.0
 Tue, 22 Dec 2026 21:47:38 GMT
