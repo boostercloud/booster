@@ -28,6 +28,9 @@ export const environmentVarNames = {
   restAPIURL: 'BOOSTER_REST_API_URL',
   websocketAPIURL: 'BOOSTER_WEBSOCKET_API_URL',
   cosmosDbConnectionString: 'COSMOSDB_CONNECTION_STRING',
+  cosmosDbEndpoint: 'COSMOSDB_ENDPOINT',
+  cosmosDbCredentialType: 'COSMOSDB_CREDENTIAL_TYPE',
+  cosmosDbManagedIdentityClientId: 'COSMOSDB_MANAGED_IDENTITY_CLIENT_ID',
   cosmosDbMaxRetries: 'COSMOSDB_MAX_RETRIES',
   cosmosDbRetryInterval: 'COSMOSDB_RETRY_INTERVAL',
   cosmosDbMaxWaitTime: 'COSMOSDB_MAX_WAIT_TIME',
@@ -38,6 +41,8 @@ export const environmentVarNames = {
   rocketFunctionAppNames: 'ROCKET_FUNCTION_APP_NAMES',
   rocketPackageMapping: 'ROCKET_PACKAGE_MAPPING',
 } as const
+
+export const COSMOS_IDENTITY_CONNECTION = 'COSMOSDB_IDENTITY'
 
 // Azure special error codes
 

@@ -10,6 +10,7 @@ import {
 import { getLogger } from '@boostercloud/framework-common-helpers'
 import { AZURE_CONFLICT_ERROR_CODE, AZURE_PRECONDITION_FAILED_ERROR } from '../constants'
 import { isSubscriptionNotifierInput, RawEvent } from './subscription-model'
+import { isCosmosAuthenticationError } from '../helpers/cosmos-auth-diagnostics'
 
 export async function fetchReadModel(
   db: CosmosClient,
@@ -146,6 +147,7 @@ export async function deleteReadModel(
       .delete()
     logger.debug(`Read model deleted. ${readModelName} ID = ${readModel.id}`)
   } catch (e) {
+    if (isCosmosAuthenticationError(e)) throw e
     logger.warn(`Read model to delete ${readModelName} ID = ${readModel.id} not found`)
   }
 }

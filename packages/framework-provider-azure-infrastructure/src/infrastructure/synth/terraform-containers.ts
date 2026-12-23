@@ -12,6 +12,11 @@ import { AzurermProvider } from '@cdktn/provider-azurerm/lib/provider'
 
 import { MAX_CONTAINER_THROUGHPUT } from '../constants'
 import { ApplicationSynthStack } from '../types/application-synth-stack'
+import {
+  COSMOS_LEASE_CONTAINER_NAMES,
+  cosmosLeaseContainerNames,
+  resolveCosmosAuth,
+} from '../helper/cosmos-auth-config'
 
 export class TerraformContainers {
   static build(
@@ -66,9 +71,80 @@ export class TerraformContainers {
         dispatchedEventsContainer,
         subscriptionsContainer,
         connectionsContainer,
-      ].concat(readModels)
+      ].concat(
+        readModels,
+        this.createLeaseContainers(
+          azureProvider,
+          terraformStack,
+          appPrefix,
+          config,
+          cosmosdbDatabase,
+          cosmosdbSqlDatabase
+        )
+      )
     }
-    return [cosmosdbSqlEventContainer].concat(readModels)
+    return [cosmosdbSqlEventContainer].concat(
+      readModels,
+      this.createLeaseContainers(
+        azureProvider,
+        terraformStack,
+        appPrefix,
+        config,
+        cosmosdbDatabase,
+        cosmosdbSqlDatabase
+      )
+    )
+  }
+
+  private static createLeaseContainers(
+    providerResource: AzurermProvider,
+    terraformStackResource: TerraformStack,
+    appPrefix: string,
+    config: BoosterConfig,
+    account: cosmosdbAccount.CosmosdbAccount,
+    database: cosmosdbSqlDatabase.CosmosdbSqlDatabase
+  ): Array<cosmosdbSqlContainer.CosmosdbSqlContainer> {
+    if (resolveCosmosAuth(config).mode !== 'managedIdentity') {
+      this.releaseLeaseContainers(terraformStackResource, appPrefix)
+      return []
+    }
+    return cosmosLeaseContainerNames(config).map(
+      (name) =>
+        new cosmosdbSqlContainer.CosmosdbSqlContainer(
+          terraformStackResource,
+          this.leaseContainerId(appPrefix, name),
+          {
+            name,
+            resourceGroupName: account.resourceGroupName,
+            accountName: account.name,
+            databaseName: database.name,
+            partitionKeyPaths: ['/id'],
+            partitionKeyVersion: 2,
+            // No throughput of its own: it shares the database's, like the leases container the triggers create,
+            // so an existing one can be imported (Azure can't switch a container from shared to dedicated).
+            provider: providerResource,
+          }
+        )
+    )
+  }
+
+  private static leaseContainerId(appPrefix: string, name: string): string {
+    return toTerraformName(appPrefix, `lease-${name}`)
+  }
+
+  /**
+   * In key mode the triggers manage the lease containers themselves. If an earlier identity-mode deploy put them in
+   * the Terraform state, stop managing them without destroying them, so the change feed checkpoints survive a
+   * switch back to connection strings. Terraform ignores this for addresses that are not in the state.
+   */
+  private static releaseLeaseContainers(terraformStackResource: TerraformStack, appPrefix: string): void {
+    terraformStackResource.addOverride(
+      'removed',
+      COSMOS_LEASE_CONTAINER_NAMES.map((name) => ({
+        from: `${cosmosdbSqlContainer.CosmosdbSqlContainer.tfResourceType}.${this.leaseContainerId(appPrefix, name)}`,
+        lifecycle: { destroy: false },
+      }))
+    )
   }
 
   private static createEventContainer(

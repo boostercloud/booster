@@ -136,6 +136,11 @@ Booster.configure('azure', (config: BoosterConfig): void => {
   config.appName = 'my-store-' + appNameSuffix
   config.providerPackage = '@boostercloud/framework-provider-azure'
   config.assets = ['assets', 'assetFile.txt', 'host.json']
+  // Connection strings stay the default so CI keeps covering it. Set BOOSTER_AZURE_COSMOS_AUTH=managedIdentity
+  // to run the suite against a managed-identity deployment instead.
+  if (process.env.BOOSTER_AZURE_COSMOS_AUTH === 'managedIdentity') {
+    config.azureConfiguration.cosmos.authentication = { type: 'managedIdentity' }
+  }
   config.tokenVerifiers = [
     new PublicKeyTokenVerifier(
       'booster',

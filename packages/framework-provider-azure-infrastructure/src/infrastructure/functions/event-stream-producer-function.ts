@@ -5,6 +5,7 @@ import {
   EventStreamProducerHandlerFunctionDefinition,
 } from '../types/functionDefinition'
 import { environmentVarNames } from '@boostercloud/framework-provider-azure'
+import { resolveCosmosAuth } from '../helper/cosmos-auth-config'
 
 /**
  * Function to consume CosmosDB changes and produce EventHub events
@@ -13,15 +14,16 @@ export class EventStreamProducerFunction {
   public constructor(readonly config: BoosterConfig) {}
 
   public getFunctionDefinition(): EventStreamProducerHandlerFunctionDefinition {
+    const auth = resolveCosmosAuth(this.config)
     const cosmosBinding: EventHandlerBinding = {
       type: 'cosmosDBTrigger',
       name: 'rawEvent',
       direction: 'in',
       leaseContainerName: 'leases',
-      connection: 'COSMOSDB_CONNECTION_STRING',
+      connection: auth.connection,
       databaseName: this.config.resourceNames.applicationStack,
       containerName: this.config.resourceNames.eventsStore,
-      createLeaseContainerIfNotExists: 'true',
+      createLeaseContainerIfNotExists: auth.createLeaseContainerIfNotExists ? 'true' : 'false',
     }
     const eventHubBinding: EventHubOutBinding = {
       name: 'eventHubMessages',

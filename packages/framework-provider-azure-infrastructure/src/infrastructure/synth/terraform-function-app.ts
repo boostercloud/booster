@@ -12,13 +12,15 @@ export class TerraformFunctionApp {
       resourceGroup,
       resourceGroupName,
       cosmosdbDatabase,
+      cosmosUserAssignedIdentity,
     }: ApplicationSynthStack,
     applicationServicePlan: servicePlan.ServicePlan,
     storageAccount: storageAccount.StorageAccount,
     suffixName: string,
     functionAppName: string,
     zipFile?: string,
-    appSettings?: { [key: string]: string }
+    appSettings?: { [key: string]: string },
+    managedIdentityEnabled = false
   ): windowsFunctionApp.WindowsFunctionApp {
     if (!cosmosdbDatabase) {
       throw new Error('Undefined cosmosdbDatabase resource')
@@ -27,6 +29,11 @@ export class TerraformFunctionApp {
       throw new Error('Undefined applicationServicePlan resource')
     }
     const id = toTerraformName(appPrefix, suffixName)
+    const identity = managedIdentityEnabled
+      ? cosmosUserAssignedIdentity
+        ? { type: 'UserAssigned', identityIds: [cosmosUserAssignedIdentity.id] }
+        : { type: 'SystemAssigned' }
+      : undefined
     const functionConfig: Exclude<WindowsFunctionAppConfig, 'zipDeployFile'> = {
       name: functionAppName,
       location: resourceGroup.location,
@@ -40,6 +47,7 @@ export class TerraformFunctionApp {
         ignoreChanges: ['app_settings["WEBSITE_RUN_FROM_PACKAGE"]'],
       },
       provider: azureProvider,
+      ...(identity && { identity }),
       siteConfig: {
         applicationStack: {
           nodeVersion: '~22',

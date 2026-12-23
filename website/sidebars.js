@@ -75,6 +75,7 @@ const sidebars = {
       },
       items: [
         'going-deeper/environment-configuration',
+        'going-deeper/azure-cosmos-managed-identity',
         {
           type: 'doc',
           label: 'The Register object',
