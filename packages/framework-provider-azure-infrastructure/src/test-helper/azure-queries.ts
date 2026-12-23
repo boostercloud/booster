@@ -3,9 +3,9 @@ import { CosmosClient } from '@azure/cosmos'
 export class AzureQueries {
   appName: string
   db: CosmosClient
-  constructor(appName: string, cosmosConnectionString: string) {
+  constructor(appName: string, db: CosmosClient) {
     this.appName = appName
-    this.db = new CosmosClient(cosmosConnectionString)
+    this.db = db
   }
 
   public async events(primaryKey: string): Promise<Array<unknown>> {

@@ -2,6 +2,62 @@
   "name": "@boostercloud/framework-core",
   "entries": [
     {
+      "version": "4.2.1",
+      "tag": "@boostercloud/framework-core_v4.2.1",
+      "date": "Wed, 23 Dec 2026 16:30:59 GMT",
+      "comments": {
+        "patch": [
+          {
+            "comment": "Fix Azure read model searches returning empty pages for cross-partition queries (e.g. contains, or) by fetching past empty Cosmos DB pages that still carry a continuation token",
+            "author": "Mario Castro Squella <mario@theagilemonkeys.com>",
+            "commit": "64c482db94ec632295b554bf817944d794eb2bb0"
+          }
+        ],
+        "dependency": [
+          {
+            "comment": "Updating dependency \"@boostercloud/framework-common-helpers\" from `^4.2.0` to `4.2.1`"
+          },
+          {
+            "comment": "Updating dependency \"@boostercloud/framework-types\" from `^4.2.0` to `4.2.1`"
+          },
+          {
+            "comment": "Updating dependency \"@boostercloud/metadata-booster\" from `^4.2.0` to `4.2.1`"
+          },
+          {
+            "comment": "Updating dependency \"@boostercloud/eslint-config\" from `^4.2.0` to `4.2.1`"
+          }
+        ]
+      }
+    },
+    {
+      "version": "4.2.0",
+      "tag": "@boostercloud/framework-core_v4.2.0",
+      "date": "Tue, 22 Dec 2026 21:47:38 GMT",
+      "comments": {
+        "minor": [
+          {
+            "comment": "Add opt-in Microsoft Entra ID (managed identity) authentication for Cosmos DB in the Azure provider, configured with config.azureConfiguration.cosmos.authentication. Connection strings remain the default. Azure deployments now require Terraform 1.7 or later",
+            "author": "Mario Castro Squella <mario@theagilemonkeys.com>",
+            "commit": "66175aefbc67a1843cea9fda02e40a559453629a"
+          }
+        ],
+        "dependency": [
+          {
+            "comment": "Updating dependency \"@boostercloud/framework-common-helpers\" from `^4.1.0` to `4.2.0`"
+          },
+          {
+            "comment": "Updating dependency \"@boostercloud/framework-types\" from `^4.1.0` to `4.2.0`"
+          },
+          {
+            "comment": "Updating dependency \"@boostercloud/metadata-booster\" from `^4.1.0` to `4.2.0`"
+          },
+          {
+            "comment": "Updating dependency \"@boostercloud/eslint-config\" from `^4.1.0` to `4.2.0`"
+          }
+        ]
+      }
+    },
+    {
       "version": "4.1.0",
       "tag": "@boostercloud/framework-core_v4.1.0",
       "date": "Thu, 29 Oct 2026 16:42:13 GMT",

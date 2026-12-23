@@ -1,0 +1,179 @@
+---
+sidebar_position: 8
+---
+
+# Azure Cosmos DB with managed identity
+
+By default, Booster connects to Cosmos DB with a connection string that contains the account key. You can instead
+connect with a [managed identity](https://learn.microsoft.com/en-us/entra/identity/managed-identities-azure-resources/overview)
+(Microsoft Entra ID), so your application never needs the key. This is useful when your organization rotates or
+forbids database keys.
+
+Managed identity is opt-in. Applications that don't enable it keep working as before, but key authentication is
+deprecated: see [Key authentication is deprecated](#key-authentication-is-deprecated).
+
+## Enable it
+
+Set the authentication type in your Azure configuration:
+
+```typescript
+config.azureConfiguration.cosmos.authentication = {
+  type: 'managedIdentity',
+}
+```
+
+With this setting, `boost deploy`:
+
+- gives each Booster function app a system-assigned identity,
+- grants that identity the **Cosmos DB Built-in Data Contributor** role on the application database,
+- creates the `leases` container that the Cosmos DB triggers use,
+- replaces the Cosmos connection string in the app settings with the endpoint and identity settings listed below.
+
+To use an existing user-assigned identity instead, name it. Booster looks it up in the subscription you deploy to:
+
+```typescript
+config.azureConfiguration.cosmos.authentication = {
+  type: 'managedIdentity',
+  identity: {
+    type: 'userAssigned',
+    name: 'application-identity',
+    resourceGroupName: 'identity-resources',
+  },
+}
+```
+
+Only Cosmos DB changes. Event Hubs, Web PubSub and Storage keep using their current authentication.
+
+## Settings reference
+
+Your function apps need these settings. `boost deploy` sets them for you. If you manage your own infrastructure,
+you set them yourself.
+
+| Setting                               | Used by                     | Value                                                                       |
+| ------------------------------------- | --------------------------- | --------------------------------------------------------------------------- |
+| `COSMOSDB_ENDPOINT`                   | Booster runtime             | The account endpoint, e.g. `https://<account>.documents.azure.com:443/`     |
+| `COSMOSDB_CREDENTIAL_TYPE`            | Booster runtime             | `managedIdentity` in Azure, or `defaultAzure` (the default) elsewhere       |
+| `COSMOSDB_MANAGED_IDENTITY_CLIENT_ID` | Booster runtime             | User-assigned identity only: the identity's client ID                       |
+| `COSMOSDB_IDENTITY__accountEndpoint`  | Cosmos DB triggers          | The same account endpoint                                                   |
+| `COSMOSDB_IDENTITY__credential`       | Cosmos DB triggers          | `managedidentity`                                                           |
+| `COSMOSDB_IDENTITY__clientId`         | Cosmos DB triggers          | User-assigned identity only: the identity's client ID                       |
+
+The runtime and the triggers read separate settings, so you need both groups. If the trigger settings are missing,
+the Cosmos DB triggers don't start.
+
+With a user-assigned identity, also set `AZURE_CLIENT_ID` to the identity's client ID. Booster doesn't need it, but
+other Azure SDK clients in the same function app do. For example, rockets that use `DefaultAzureCredential` to reach
+Azure Storage can't find a user-assigned identity without it.
+
+When `COSMOSDB_ENDPOINT` is set, Booster always uses identity authentication, even if `COSMOSDB_CONNECTION_STRING`
+is also set. This lets you keep the connection string during a migration and remove it once identity works.
+
+`defaultAzure` uses [`DefaultAzureCredential`](https://learn.microsoft.com/en-us/javascript/api/@azure/identity/defaultazurecredential),
+which also picks up your Azure CLI login. That's handy for running against a real account from your machine.
+
+## Managing your own infrastructure
+
+If you deploy the output of `boost synth` with your own infrastructure tooling, set
+`authentication.type = 'managedIdentity'` before you synth. The generated triggers then use the `COSMOSDB_IDENTITY`
+connection and don't try to create their lease container, because a managed identity isn't allowed to create
+containers. Then, in your infrastructure:
+
+1. Give every function app that runs Booster code a managed identity. That includes the event consumer app if you
+   use event streaming, and the function apps of rockets.
+2. Assign each identity the Cosmos DB SQL role **Cosmos DB Built-in Data Contributor**
+   (`00000000-0000-0000-0000-000000000002`) scoped to
+   `<account-resource-id>/dbs/<application-database-name>`. Include the database's lease container in that scope.
+   The built-in role includes metadata reads as well as item/query/change-feed permissions; do not substitute a
+   write-only custom role. This is a Cosmos data-plane role assignment
+   (`az cosmosdb sql role assignment create`), not an Azure IAM role assignment.
+3. Create a container named `leases` in the application database, with partition key `/id`.
+4. Add the settings from the table above to each function app:
+   - **Function apps with Cosmos DB triggers** (the main app, and the event consumer app if you use event
+     streaming) need both the runtime and the trigger settings.
+   - **Rocket function apps** need only the runtime settings, because they store events through Booster but have no
+     Cosmos DB triggers. Rocket infrastructure packages still configure `COSMOSDB_CONNECTION_STRING` from the
+     account key. Replace it with the runtime settings, or the rocket keeps depending on the key.
+
+## Migrating an existing application
+
+Existing applications already have a `leases` container, which the triggers created at startup. It holds the change
+feed checkpoints, so **don't delete or recreate it**. If you do, the triggers start over: depending on their
+settings, events are either processed again or skipped.
+
+- **With `boost deploy`:** Terraform doesn't know about the existing container and fails when it tries to create it.
+  Import it into the Terraform state first. Its address is the `azurerm_cosmosdb_sql_container` resource whose
+  `name` is `leases` in the synthesized stack.
+- **With your own infrastructure:** keep using the existing `leases` container.
+
+Role assignments can take a few minutes to take effect. Right after the first deploy, the triggers may fail with
+`403` errors until they do. If they keep failing, restart the function app.
+
+Upgrading an earlier identity deployment narrows its generated Data Contributor assignments from account scope to
+database scope. Review the Terraform plan and deploy during a controlled window: replacement and RBAC propagation can
+temporarily interrupt access. Verify SDK metadata discovery, lease updates, and change-feed processing, and confirm the
+identity cannot access a different database. Do not retain an old account-wide contributor assignment as a workaround.
+
+Keep key access enabled on the account until identity works end to end, so you can roll back. To stop relying on
+keys altogether, disable them on the account (`local_authentication_enabled = false` in Terraform). After that,
+anything still using a key stops working, including Booster's integration test helpers in their default mode (see
+[Running the integration tests without keys](#running-the-integration-tests-without-keys)).
+
+### Rolling back to connection strings
+
+To roll back, remove `authentication` or set it to `{ type: 'connectionString' }` and deploy again. With
+`boost deploy`, Terraform stops managing the `leases` container but doesn't delete it, so the triggers pick up from
+their checkpoints. The plan reports it as "will no longer be managed by Terraform, but will not be destroyed".
+
+If you switch to managed identity again later, Terraform no longer knows about the `leases` container: import it
+again, as when migrating an existing application.
+
+## Key authentication is deprecated
+
+Connecting to Cosmos DB with the connection string (`COSMOSDB_CONNECTION_STRING`, or
+`authentication: { type: 'connectionString' }`) is deprecated. It still works, and no removal date is set: keep it
+while you migrate, or with the Cosmos DB emulator.
+
+When the Booster runtime connects with a key, it emits one Node.js warning per process, with the code
+`BOOSTER_COSMOS_KEY_AUTH`:
+
+```text
+DeprecationWarning: Cosmos DB access-key authentication is deprecated. Configure Cosmos managed identity and COSMOSDB_ENDPOINT. ...
+```
+
+The warning never includes the key. It shows up in the function app logs. Node's `--no-deprecation` flag hides it.
+If you run with `--throw-deprecation`, the function app fails on startup instead, so don't set that flag while you
+still use keys.
+
+## Running the integration tests without keys
+
+By default, Booster's Azure integration test helpers read Cosmos with the account key, so they need key access
+enabled on the account. To run them against an application that's already deployed with managed identity, use your
+own Microsoft Entra identity instead:
+
+1. Sign in with the Azure CLI (`az login`). The helpers always use it to find the resource group. Cosmos is read with
+   your sign-in, or with a managed identity where one is available.
+2. Give that identity the **Cosmos DB Built-in Data Contributor** role on the application database. Booster grants
+   it only to the function apps, not to whoever runs the tests:
+
+   ```bash
+   az cosmosdb sql role assignment create \
+     --resource-group <resource-group> --account-name <account> \
+     --role-definition-id 00000000-0000-0000-0000-000000000002 \
+     --principal-id <your-object-id> \
+     --scope "/dbs/<application-database-name>"
+   ```
+
+3. From `packages/framework-integration-tests`, run:
+
+   ```bash
+   BOOSTER_APP_SUFFIX=<suffix> REGION=<region> npm run integration/azure-managed-identity-existing
+   ```
+
+The helpers find the Cosmos endpoint with the Azure CLI. These optional variables change their behavior:
+
+| Variable                                  | Effect                                                                   |
+| ----------------------------------------- | ------------------------------------------------------------------------ |
+| `BOOSTER_AZURE_COSMOS_ENDPOINT`           | Use this account endpoint instead of looking it up                       |
+| `BOOSTER_AZURE_COSMOS_OBSERVER_CLIENT_ID` | Client ID of the user-assigned managed identity that runs the tests      |
+
+Remove the role assignment when you're done.

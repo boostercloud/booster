@@ -1,10 +1,12 @@
 import { BoosterConfig } from '@boostercloud/framework-types'
+import { resolveCosmosAuth } from '../helper/cosmos-auth-config'
 import { SubscriptionsNotifierFunctionDefinition } from '../types/functionDefinition'
 
 export class SubscriptionsNotifierFunction {
   public constructor(readonly config: BoosterConfig) {}
 
   public getFunctionDefinition(): Array<SubscriptionsNotifierFunctionDefinition> {
+    const auth = resolveCosmosAuth(this.config)
     return Object.keys(this.config.readModels).map((readModel) => {
       return {
         name: `${readModel}-subscriptions-notifier`,
@@ -15,10 +17,10 @@ export class SubscriptionsNotifierFunction {
               name: 'rawEvent',
               direction: 'in',
               leaseContainerName: `leases-${readModel}`,
-              connection: 'COSMOSDB_CONNECTION_STRING',
+              connection: auth.connection,
               databaseName: this.config.resourceNames.applicationStack,
               containerName: this.config.resourceNames.forReadModel(readModel),
-              createLeaseContainerIfNotExists: 'true',
+              createLeaseContainerIfNotExists: auth.createLeaseContainerIfNotExists ? 'true' : 'false',
             },
             {
               type: 'webPubSubConnection',

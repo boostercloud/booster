@@ -56,6 +56,9 @@ export interface ApplicationSynthStack extends StackNames {
   apiManagementApi?: apiManagementApi.ApiManagementApi
   cosmosdbDatabase?: cosmosdbAccount.CosmosdbAccount
   cosmosdbSqlDatabase?: cosmosdbSqlDatabase.CosmosdbSqlDatabase
+  cosmosUserAssignedIdentity?: import('@cdktn/provider-azurerm').dataAzurermUserAssignedIdentity.DataAzurermUserAssignedIdentity
+  cosmosManagedIdentityEnabled?: boolean
+  cosmosRoleAssignments?: Array<import('@cdktn/provider-azurerm').cosmosdbSqlRoleAssignment.CosmosdbSqlRoleAssignment>
   containers?: Array<cosmosdbSqlContainer.CosmosdbSqlContainer>
   webPubSub?: webPubsub.WebPubsub
   webPubSubHub?: webPubsubHub.WebPubsubHub

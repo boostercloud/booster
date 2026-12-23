@@ -9,8 +9,9 @@ import {
   storeDispatchedEvent,
   storeSnapshot,
 } from './library/events-adapter'
-import { CosmosClient, CosmosClientOptions } from '@azure/cosmos'
 import { environmentVarNames } from './constants'
+import { createCosmosClient } from './helpers/cosmos-client'
+import { bindCosmos } from './helpers/cosmos-auth-diagnostics'
 import {
   deleteReadModel,
   fetchReadModel,
@@ -35,6 +36,7 @@ import {
 import { rawRocketInputToEnvelope } from './library/rocket-adapter'
 import { produceEventsStream } from './library/events-stream-producer-adapter'
 import { EventHubProducerClient, RetryMode } from '@azure/event-hubs'
+import { CosmosClient } from '@azure/cosmos'
 import { dedupEventStream, rawEventsStreamToEnvelopes } from './library/events-stream-consumer-adapter'
 import {
   areDatabaseReadModelsUp,
@@ -51,31 +53,11 @@ import { deleteEvent, deleteSnapshot, findDeletableEvent, findDeletableSnapshot 
 import { storeEvents } from './library/events-store-adapter'
 
 let cosmosClient: CosmosClient
-if (typeof process.env[environmentVarNames.cosmosDbConnectionString] === 'undefined') {
+const initializedCosmosClient = createCosmosClient()
+if (!initializedCosmosClient) {
   cosmosClient = {} as any
 } else {
-  const cosmosClientOptions: CosmosClientOptions = {
-    connectionString: process.env[environmentVarNames.cosmosDbConnectionString] as string,
-    // Overrides default retry options if any of the environment variables are set
-    ...((process.env[environmentVarNames.cosmosDbMaxRetries] ||
-      process.env[environmentVarNames.cosmosDbRetryInterval] ||
-      process.env[environmentVarNames.cosmosDbMaxWaitTime]) && {
-      connectionPolicy: {
-        retryOptions: {
-          ...(process.env[environmentVarNames.cosmosDbMaxRetries] && {
-            maxRetryAttemptCount: Number(process.env[environmentVarNames.cosmosDbMaxRetries]),
-          }),
-          ...(process.env[environmentVarNames.cosmosDbRetryInterval] && {
-            fixedRetryIntervalInMilliseconds: Number(process.env[environmentVarNames.cosmosDbRetryInterval]),
-          }),
-          ...(process.env[environmentVarNames.cosmosDbMaxWaitTime] && {
-            maxWaitTimeInSeconds: Number(process.env[environmentVarNames.cosmosDbMaxWaitTime]),
-          }),
-        },
-      },
-    }),
-  }
-  cosmosClient = new CosmosClient(cosmosClientOptions)
+  cosmosClient = initializedCosmosClient
 }
 
 let producer: EventHubProducerClient
@@ -120,31 +102,31 @@ export const Provider = (rockets?: RocketDescriptor[]): ProviderLibrary => ({
   events: {
     rawToEnvelopes: rawEventsToEnvelopes,
     rawStreamToEnvelopes: rawEventsStreamToEnvelopes,
-    dedupEventStream: dedupEventStream.bind(null, cosmosClient),
+    dedupEventStream: bindCosmos(dedupEventStream, cosmosClient),
     produce: produceEventsStream.bind(null, producer),
-    store: storeEvents.bind(null, cosmosClient),
-    storeSnapshot: storeSnapshot.bind(null, cosmosClient),
-    forEntitySince: readEntityEventsSince.bind(null, cosmosClient),
-    latestEntitySnapshot: readEntityLatestSnapshot.bind(null, cosmosClient),
-    search: searchEvents.bind(null, cosmosClient),
-    searchEntitiesIDs: searchEntitiesIds.bind(null, cosmosClient),
-    storeDispatched: storeDispatchedEvent.bind(null, cosmosClient),
-    findDeletableEvent: findDeletableEvent.bind(null, cosmosClient),
-    findDeletableSnapshot: findDeletableSnapshot.bind(null, cosmosClient),
-    deleteEvent: deleteEvent.bind(null, cosmosClient),
-    deleteSnapshot: deleteSnapshot.bind(null, cosmosClient),
+    store: bindCosmos(storeEvents, cosmosClient),
+    storeSnapshot: bindCosmos(storeSnapshot, cosmosClient),
+    forEntitySince: bindCosmos(readEntityEventsSince, cosmosClient),
+    latestEntitySnapshot: bindCosmos(readEntityLatestSnapshot, cosmosClient),
+    search: bindCosmos(searchEvents, cosmosClient),
+    searchEntitiesIDs: bindCosmos(searchEntitiesIds, cosmosClient),
+    storeDispatched: bindCosmos(storeDispatchedEvent, cosmosClient),
+    findDeletableEvent: bindCosmos(findDeletableEvent, cosmosClient),
+    findDeletableSnapshot: bindCosmos(findDeletableSnapshot, cosmosClient),
+    deleteEvent: bindCosmos(deleteEvent, cosmosClient),
+    deleteSnapshot: bindCosmos(deleteSnapshot, cosmosClient),
   },
   // ProviderReadModelsLibrary
   readModels: {
-    fetch: fetchReadModel.bind(null, cosmosClient),
-    search: searchReadModel.bind(null, cosmosClient),
+    fetch: bindCosmos(fetchReadModel, cosmosClient),
+    search: bindCosmos(searchReadModel, cosmosClient),
     rawToEnvelopes: rawReadModelEventsToEnvelopes,
-    store: storeReadModel.bind(null, cosmosClient),
-    delete: deleteReadModel.bind(null, cosmosClient),
-    subscribe: subscribeToReadModel.bind(null, cosmosClient),
-    fetchSubscriptions: fetchSubscriptions.bind(null, cosmosClient),
-    deleteSubscription: deleteSubscription.bind(null, cosmosClient),
-    deleteAllSubscriptions: deleteAllSubscriptions.bind(null, cosmosClient),
+    store: bindCosmos(storeReadModel, cosmosClient),
+    delete: bindCosmos(deleteReadModel, cosmosClient),
+    subscribe: bindCosmos(subscribeToReadModel, cosmosClient),
+    fetchSubscriptions: bindCosmos(fetchSubscriptions, cosmosClient),
+    deleteSubscription: bindCosmos(deleteSubscription, cosmosClient),
+    deleteAllSubscriptions: bindCosmos(deleteAllSubscriptions, cosmosClient),
   },
   // ProviderGraphQLLibrary
   graphQL: {
@@ -158,9 +140,9 @@ export const Provider = (rockets?: RocketDescriptor[]): ProviderLibrary => ({
     healthRequestResult,
   },
   connections: {
-    storeData: storeConnectionData.bind(null, cosmosClient),
-    fetchData: fetchConnectionData.bind(null, cosmosClient),
-    deleteData: deleteConnectionData.bind(null, cosmosClient),
+    storeData: bindCosmos(storeConnectionData, cosmosClient),
+    fetchData: bindCosmos(fetchConnectionData, cosmosClient),
+    deleteData: bindCosmos(deleteConnectionData, cosmosClient),
     sendMessage: sendMessageToConnection,
   },
   // ScheduledCommandsLibrary
@@ -171,11 +153,11 @@ export const Provider = (rockets?: RocketDescriptor[]): ProviderLibrary => ({
     rawToEnvelopes: rawRocketInputToEnvelope,
   },
   sensor: {
-    databaseEventsHealthDetails: databaseEventsHealthDetails.bind(null, cosmosClient),
-    databaseReadModelsHealthDetails: databaseReadModelsHealthDetails.bind(null, cosmosClient),
-    isDatabaseEventUp: isDatabaseEventUp.bind(null, cosmosClient),
-    areDatabaseReadModelsUp: areDatabaseReadModelsUp.bind(null, cosmosClient),
-    databaseUrls: databaseUrl.bind(null, cosmosClient),
+    databaseEventsHealthDetails: bindCosmos(databaseEventsHealthDetails, cosmosClient),
+    databaseReadModelsHealthDetails: bindCosmos(databaseReadModelsHealthDetails, cosmosClient),
+    isDatabaseEventUp: bindCosmos(isDatabaseEventUp, cosmosClient),
+    areDatabaseReadModelsUp: bindCosmos(areDatabaseReadModelsUp, cosmosClient),
+    databaseUrls: bindCosmos(databaseUrl, cosmosClient),
     graphQLFunctionUrl: graphqlFunctionUrl,
     isGraphQLFunctionUp: isGraphQLFunctionUp,
     rawRequestToHealthEnvelope: rawRequestToSensorHealth,
@@ -201,4 +183,5 @@ export const Provider = (rockets?: RocketDescriptor[]): ProviderLibrary => ({
 })
 
 export * from './constants'
+export { createCosmosClient, CosmosEnvironment } from './helpers/cosmos-client'
 export * from './types/azure-func-types'
